@@ -70,7 +70,9 @@ export function renderSvg(doc: SkillDocument, options: RenderOptions = {}): stri
     parts.push(
       rect(panel, 6, colors.panel),
       text([panel.heading], x, y, FONT.panel, colors.text, { bold: true }),
-      text(panel.lines, x, y + FONT.panel * LINE_HEIGHT + 4, FONT.panel, colors.muted),
+      ...panel.lines.map((line, index) =>
+        text([line.text], x, y + (index + 1) * FONT.panel * LINE_HEIGHT + 4, FONT.panel, colors.muted, { bold: line.heading }),
+      ),
     );
   }
 

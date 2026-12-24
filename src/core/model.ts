@@ -29,9 +29,15 @@ export interface Step {
 export const RESERVED_HEADINGS = ['overview', 'notes', 'examples', 'references'] as const;
 export type ReservedName = (typeof RESERVED_HEADINGS)[number];
 
+export interface ReservedItem {
+  text: string;
+  /** headingは項目をまとめる小見出し、nestedは入れ子の項目。 */
+  kind: 'heading' | 'item' | 'nested';
+}
+
 export interface ReservedSection {
   name: ReservedName;
-  items: string[];
+  items: ReservedItem[];
   range: Range;
 }
 

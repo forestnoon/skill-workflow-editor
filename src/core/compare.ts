@@ -1,4 +1,5 @@
 import type { Nodes } from 'mdast';
+import { fieldBlock, readFields } from './fields';
 import { analyzeSkill, decode, normalizePath, walk } from './parse';
 
 /** 元のSkillにあり、書き直した文章には見当たらないもの。 */
@@ -21,9 +22,9 @@ export function findMissing(original: string, rewritten: string): Missing[] {
     if (!missing.has(`${kind}\n${text}`)) missing.set(`${kind}\n${text}`, { kind, text, line });
   };
 
-  for (const key of ['name', 'description'] as const) {
-    const value = before.doc.frontmatter?.[key];
-    if (value && value !== after.doc.frontmatter?.[key]) report('frontmatter', key, before.doc.frontmatter!.range.start.line);
+  const fields = new Map(readFields(fieldBlock(rewritten, after.root)).map(({ key, value }) => [key, value]));
+  for (const { key, value } of readFields(fieldBlock(original, before.root))) {
+    if (value && value !== fields.get(key)) report('frontmatter', key, before.doc.frontmatter!.range.start.line);
   }
 
   const urls = new Set<string>();

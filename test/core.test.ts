@@ -101,12 +101,38 @@ describe('元のSkillとの比較', () => {
     ]);
     expect(findMissing(original, original)).toEqual([]);
     expect(findMissing(original, original.replace('テスト用', '別')).map(({ kind }) => kind)).toEqual(['frontmatter']);
+    const licensed = original.replace('---\n\n', 'license: MIT\n---\n\n');
+    expect(findMissing(licensed, original)).toEqual([{ kind: 'frontmatter', text: 'license', line: 0 }]);
   });
 });
 
 it('予約見出しの入れ子の項目を、親とつなげずに分ける', () => {
   const { reserved } = skill('## Notes\n\n- 規約:\n  - 名前\n  - 形式\n    - 例\n- `x`を\n  使う\n');
-  expect(reserved[0]!.items).toEqual(['規約:', '– 名前', '– 形式', '– 例', 'xを使う']);
+  expect(reserved[0]!.items).toEqual([
+    { text: '規約:', kind: 'item' },
+    { text: '名前', kind: 'nested' },
+    { text: '形式', kind: 'nested' },
+    { text: '例', kind: 'nested' },
+    { text: 'xを使う', kind: 'item' },
+  ]);
+});
+
+it('予約見出しの中の小見出しを、項目と区別する', () => {
+  const kinds = (body: string) => skill(`## Notes\n\n${body}\n`).reserved[0]!.items.map(({ text, kind }) => `${kind} ${text}`);
+  expect(kinds('**口調：**\n- 簡潔に\n\n### 資料\n\n最初に読むもの:\n\n1. 規程')).toEqual([
+    'heading 口調：',
+    'item 簡潔に',
+    'heading 資料',
+    'heading 最初に読むもの:',
+    'item 規程',
+  ]);
+  expect(kinds('**必ず**確認する\n\n次のとおり：\n\n入力：A\n結果：\n\n- 登録')).toEqual([
+    'item 必ず確認する',
+    'item 次のとおり：',
+    'item 入力：A',
+    'item 結果：',
+    'item 登録',
+  ]);
 });
 
 describe('チェック', () => {
@@ -201,6 +227,15 @@ describe('描画', () => {
     expect(references(files(6))).toEqual(['f0', 'f1', 'f2', 'f3', 'ほか2件']);
     const path = 'references/very/long/folder/name/policy.md';
     expect(references(`[${path}](${path}) [規程](a.md) [同じ](./a.md)`)).toEqual(['…/policy.md', '規程']);
+  });
+
+  it('注意事項は、小見出しを件数に数えず、項目のない小見出しで終わらせない', () => {
+    const lines = (...counts: number[]) =>
+      layoutSkill(
+        skill(`## Notes\n\n${counts.map((count, group) => `**G${group}:**\n${'- x\n'.repeat(count)}`).join('\n')}`),
+      ).panels[0]!.lines.map((line) => (line.heading ? `[${line.text}]` : line.text));
+    expect(lines(3, 3)).toEqual(['[G0:]', '・x', '・x', '・x', '[G1:]', '・x', '・x', '・x']);
+    expect(lines(5, 2)).toEqual(['[G0:]', '・x', '・x', '・x', '・x', '・x', 'ほか2件']);
   });
 
   it('自分自身へ戻る線は、カードの右辺から出て右辺へ戻る', () => {

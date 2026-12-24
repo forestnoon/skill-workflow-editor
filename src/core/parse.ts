@@ -14,6 +14,7 @@ import {
   type FileReference,
   type Frontmatter,
   type Range,
+  type ReservedItem,
   type ReservedName,
   type ReservedSection,
   type SkillDocument,
@@ -73,7 +74,7 @@ export function analyzeSkill(source: string): Analysis {
     const name = reservedName(heading);
     if (name) {
       section.reserved = name;
-      reserved.push({ name, items: body.flatMap(toItems), range: rangeOf(heading) });
+      reserved.push({ name, items: body.flatMap((node, index) => toItems(node, body[index + 1])), range: rangeOf(heading) });
       continue;
     }
     const id = anchors.get(heading)!;
@@ -256,28 +257,40 @@ function isProse({ children }: Paragraph): boolean {
   return !/^(\S{0,10}[：:])?$/.test(rest.join('').trim());
 }
 
-function toItems(node: RootContent): string[] {
+function toItems(node: RootContent, next?: RootContent): ReservedItem[] {
+  if (isSubheading(node, next)) return [{ text: inlineText(node), kind: 'heading' }];
+  const items = (lines: string[]) => lines.map((text): ReservedItem => ({ text, kind: 'item' }));
   switch (node.type) {
     case 'list':
       // 入れ子の項目は、親の項目とつながって読めなくならないよう、別の項目に分ける。
       return node.children.flatMap(({ children }) =>
         children.flatMap((child) => {
-          if (child.type === 'list') return toItems(child).map((item) => (item.startsWith('– ') ? item : `– ${item}`));
-          return child.type === 'paragraph' ? [inlineText(child)].filter(Boolean) : toItems(child);
+          if (child.type === 'list') return toItems(child).map(({ text }): ReservedItem => ({ text, kind: 'nested' }));
+          return child.type === 'paragraph' ? items([inlineText(child)].filter(Boolean)) : toItems(child);
         }),
       );
     case 'code':
-      return node.value.split('\n').filter((line) => line.trim());
+      return items(node.value.split('\n').filter((line) => line.trim()));
     case 'definition':
     case 'html':
     case 'thematicBreak':
       return [];
     default:
-      return toString(node)
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean);
+      return items(
+        toString(node)
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean),
+      );
   }
+}
+
+/** 見出しのほか、太字だけの段落と、箇条書きの直前にある「〜：」の1行も、小見出しとして扱う。 */
+function isSubheading(node: RootContent, next?: RootContent): boolean {
+  if (node.type === 'heading') return true;
+  if (node.type !== 'paragraph') return false;
+  if (node.children.length === 1 && node.children[0]!.type === 'strong') return true;
+  return next?.type === 'list' && /^.+[：:]$/.test(toString(node).trim());
 }
 
 /** 改行を空白に置き換える。ただし日本語同士の間には空白を入れない。 */

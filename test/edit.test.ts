@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   EditError,
   addConnector,
+  addField,
   addReference,
   addStep,
   applyTextEdit as apply,
@@ -14,6 +15,7 @@ import {
   removeConnector,
   removeStep,
   renameStep,
+  setField,
   setFrontmatter,
   setSection,
   setStepContent,
@@ -205,6 +207,71 @@ describe('基本情報', () => {
 
   it('壊れたfrontmatterには触れない', () => {
     expect(() => setFrontmatter('---\nname: "x\n---\n', 'name', 'y')).toThrow(EditError);
+  });
+
+  describe('そのほかの項目', () => {
+    const matter = (lines: string) => `---\nname: a\n${lines}\n---\n\n## A\n`;
+    const fields = (source: string) => readForm(source).fields.map(({ key, value }) => [key, value]);
+
+    it.each([
+      ['license', 'MIT', 'license: MIT'],
+      ['license', ' Complete terms in LICENSE.txt\n', 'license: Complete terms in LICENSE.txt'],
+      ['license', '独自: 詳細は別紙 # 1', 'license: "独自: 詳細は別紙 # 1"'],
+      ['compatibility', '1行目\n2行目', 'compatibility: |-\n  1行目\n  2行目'],
+      ['metadata', 'author: 山田\nversion: "1.0"', 'metadata:\n  author: 山田\n  version: "1.0"'],
+      ['metadata', '  author: 山田', 'metadata:\n  author: 山田'],
+      ['allowed-tools', 'Bash(git:*) Read', 'allowed-tools: Bash(git:*) Read'],
+      ['allowed-tools', '- Read\n- Grep', 'allowed-tools:\n  - Read\n  - Grep'],
+      ['disable-model-invocation', 'true', 'disable-model-invocation: true'],
+      ['argument-hint', '[issue-number]', 'argument-hint: [issue-number]'],
+      ['version', '"1.0"', 'version: "1.0"'],
+    ])('%sに%jを加え、同じ値を読み戻し、取り除く', (key, value, lines) => {
+      const source = matter('description: d');
+      const added = apply(source, addField(source, key, value));
+      expect(added).toBe(matter(`description: d\n${lines}`));
+      const [[, shown]] = fields(added) as [[string, string]];
+      expect(shown).toBe(value.trim());
+      expect(apply(added, setField(added, key, shown!))).toBe(added);
+      expect(apply(added, setField(added, key, ''))).toBe(source);
+    });
+
+    it('frontmatterがなければ作り、改行コードを揃える', () => {
+      expect(apply('## A\n', addField('## A\n', 'license', 'MIT'))).toBe('---\nlicense: MIT\n---\n\n## A\n');
+      const source = '---\r\nname: a\r\n---\r\n';
+      const added = apply(source, addField(source, 'metadata', 'a: x\nb: y'));
+      expect(added).toBe('---\r\nname: a\r\nmetadata:\r\n  a: x\r\n  b: y\r\n---\r\n');
+      expect(fields(added)).toEqual([['metadata', 'a: x\nb: y']]);
+      expect(fields(apply(source, addField(source, 'note', '1行目\n2行目')))).toEqual([['note', '1行目\n2行目']]);
+    });
+
+    it('対象の値だけを書き換え、ほかの項目やコメントを残す', () => {
+      const source = matter('# メモ\nlicense:   MIT # 後で確認\nmetadata:\n    a: x # 元\n    b:\n      - y\nnote: |\n  key: 1\n  key: 2\nempty:\nlast: 1.0');
+      expect(fields(source)).toEqual([
+        ['license', 'MIT'],
+        ['metadata', 'a: x # 元\nb:\n  - y'],
+        ['note', 'key: 1\nkey: 2'],
+        ['empty', ''],
+        ['last', '1.0'],
+      ]);
+      const set = (key: string, value: string) => apply(source, setField(source, key, value));
+      expect(set('license', 'Apache-2.0')).toBe(source.replace('license:   MIT', 'license: Apache-2.0'));
+      expect(set('metadata', 'a: z')).toBe(source.replace('    a: x # 元\n    b:\n      - y', '  a: z'));
+      expect(set('note', 'key: 1\nkey: 3')).toBe(source.replace('note: |', 'note: |-').replace('key: 2', 'key: 3'));
+      expect(set('empty', 'x')).toBe(source.replace('empty:', 'empty: x'));
+      expect(set('empty', '')).toBe(source.replace('empty:\n', ''));
+      expect(set('metadata', '')).toBe(source.replace(/metadata:[^]*(?=note)/, ''));
+      expect(set('last', '')).toBe(source.replace('last: 1.0\n', ''));
+    });
+
+    it('読み取れなくなる編集や、紛らわしい項目名を断る', () => {
+      const source = matter('license: MIT');
+      for (const [key, value] of [['', 'x'], ['a b', 'x'], ['a:', 'x'], ['name', 'x'], ['license', 'x'], ['x', ' '], ['metadata', '山田']]) {
+        expect(() => addField(source, key!, value!)).toThrow(EditError);
+      }
+      expect(() => addField('---\nname: "x\n---\n', 'license', 'MIT')).toThrow(EditError);
+      expect(() => addField('---\n{ name: a }\n---\n', 'license', 'MIT')).toThrow(EditError);
+      expect(readForm('---\nname: "x\n---\n').fields).toEqual([]);
+    });
   });
 
   it('タイトルを加え、変え、取り除く', () => {

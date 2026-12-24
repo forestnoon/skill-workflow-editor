@@ -1,6 +1,6 @@
 import dagre from '@dagrejs/dagre';
 import { checkSkill } from './check';
-import { END_ID, END_TITLE, type FileReference, type ReservedName, type SkillDocument, type Step } from './model';
+import { END_ID, END_TITLE, type FileReference, type ReservedItem, type ReservedName, type SkillDocument, type Step } from './model';
 import { orderByDocument } from './order';
 import { measure, wrap } from './text';
 
@@ -51,9 +51,15 @@ export interface EdgePath {
   label?: Box & { lines: string[] };
 }
 
+export interface PanelLine {
+  text: string;
+  /** 項目をまとめる小見出しかどうか。 */
+  heading: boolean;
+}
+
 export interface Panel extends Box {
   heading: string;
-  lines: string[];
+  lines: PanelLine[];
 }
 
 export interface Layout {
@@ -293,12 +299,19 @@ function referenceLabel({ label, path }: FileReference, width: number): string {
   return wrap(long ? label.replace(/^.*\/(?=.)/, '…/') : label, width, FONT.body, 1)[0] ?? '';
 }
 
-function panelLines(items: string[], width: number): string[] {
-  const shown = items.length > MAX_PANEL_ITEMS ? items.slice(0, MAX_PANEL_ITEMS - 1) : items;
-  const lines = shown.flatMap((item) =>
-    wrap(item, width - FONT.panel, FONT.panel, 2).map((line, index) => (index || item.startsWith('– ') ? `　${line}` : `・${line}`)),
-  );
-  if (shown.length < items.length) lines.push(`ほか${items.length - shown.length}件`);
+/** 小見出しは件数に数えない。途中で省くときは、項目のない小見出しを最後に残さない。 */
+function panelLines(items: ReservedItem[], width: number): PanelLine[] {
+  const entries = items.filter((item) => item.kind !== 'heading');
+  const omitted = entries.length > MAX_PANEL_ITEMS ? entries.length - (MAX_PANEL_ITEMS - 1) : 0;
+  const shown = omitted ? items.slice(0, items.indexOf(entries[MAX_PANEL_ITEMS - 2]!) + 1) : items;
+  const lines = shown.flatMap(({ text, kind }) => {
+    if (kind === 'heading') return wrap(text, width, FONT.panel, 2).map((line) => ({ text: line, heading: true }));
+    return wrap(kind === 'nested' ? `– ${text}` : text, width - FONT.panel, FONT.panel, 2).map((line, index) => ({
+      text: `${index || kind === 'nested' ? '　' : '・'}${line}`,
+      heading: false,
+    }));
+  });
+  if (omitted) lines.push({ text: `ほか${omitted}件`, heading: false });
   return lines;
 }
 

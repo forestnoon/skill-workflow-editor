@@ -8,6 +8,17 @@
     references: { label: '参照資料', hint: '複数のステップで使う資料の一覧。' },
   };
 
+  /** frontmatterの、Agent Skillsの仕様にある任意の項目。 */
+  const FIELDS = {
+    license: { label: 'ライセンス', hint: 'ライセンスの名前か、同梱したファイルの案内。例：MIT、Complete terms in LICENSE.txt' },
+    compatibility: { label: '動作環境', hint: '動かすために必要なツールやネットワークなど。500文字まで。例：Requires git and docker' },
+    metadata: { label: '付加情報', hint: '1行に1つ「author: 名前」の形で書きます。数字は「version: "1.0"」のように引用符で囲みます。' },
+    'allowed-tools': { label: '確認なしで使えるツール', hint: '空白で区切って並べます。例：Read Grep' },
+  };
+  const OTHER_FIELD_HINT = 'Agent Skillsの仕様にない項目です。claude.aiへのアップロードなど、受け付けられない場合があります。';
+  const fieldLabel = (key) => (FIELDS[key] ? `${FIELDS[key].label}（${key}）` : key);
+  const fieldHint = (key) => FIELDS[key]?.hint ?? OTHER_FIELD_HINT;
+
   const vscode = acquireVsCodeApi();
   const outline = document.getElementById('outline');
   const form = document.getElementById('form');
@@ -23,6 +34,8 @@
 
   window.addEventListener('message', ({ data }) => {
     if (data.type === 'state') {
+      // 別の項目に切り替わる前に、入力中の値を元の項目へ反映する。
+      if (data.state?.key !== shownKey && form.contains(document.activeElement)) document.activeElement.blur();
       state = data.state;
       render();
     } else if (data.type === 'result') {
@@ -30,6 +43,14 @@
       pending.delete(data.seq);
     }
   });
+
+  // サイドバーの幅が変わると、折り返しの数も変わる。
+  let formWidth = 0;
+  new ResizeObserver(() => {
+    if (form.clientWidth === formWidth) return;
+    formWidth = form.clientWidth;
+    form.querySelectorAll('textarea').forEach(fitHeight);
+  }).observe(form);
 
   document.body.addEventListener('click', (event) => {
     const action = event.target.closest('[data-action]')?.dataset.action;
@@ -134,6 +155,7 @@
         read: () => state.form.description,
         edit: (value) => ({ field: 'description', value }),
       }),
+      buildFields(),
       field({
         label: '図のタイトル',
         read: () => state.form.title,
@@ -141,6 +163,102 @@
       }),
       links(),
     ];
+  }
+
+  /** 名前と説明のほかの、frontmatterの項目。 */
+  function buildFields() {
+    const rows = h('div');
+    let rowSyncers = [];
+    let shown;
+    syncers.push(() => {
+      const keys = state.form.fields.map(({ key }) => key);
+      if (shown !== keys.join('\n')) {
+        shown = keys.join('\n');
+        rowSyncers = [];
+        rows.replaceChildren(...keys.map((key) => fieldRow(key, (sync) => rowSyncers.push(sync))));
+      }
+      rowSyncers.forEach((sync) => sync());
+    });
+    return h('div', {}, [rows, buildNewField()]);
+  }
+
+  function fieldRow(key, register) {
+    const row = field({
+      label: fieldLabel(key),
+      hint: fieldHint(key),
+      compact: true,
+      read: () => state.form.fields.find((candidate) => candidate.key === key)?.value ?? '',
+      edit: (value) => ({ field: 'field', key, value }),
+      register,
+    });
+    const discard = button('×', () => send({ field: 'field', key, value: '' }, () => {}));
+    discard.className = 'discard';
+    discard.title = `「${key}」を削除`;
+    discard.ariaLabel = discard.title;
+    row.classList.add('removable');
+    row.append(discard);
+    return row;
+  }
+
+  /** 項目を選ぶと入力欄を開き、「追加」を押したときに書き込む。 */
+  function buildNewField() {
+    const OTHER = '#other';
+    const picker = h('select', { className: 'picker', ariaLabel: '項目を追加' });
+    const title = h('label', { htmlFor: 'new-field-value' });
+    const key = h('input', { type: 'text', placeholder: '項目名（例：model）', ariaLabel: '項目名', spellcheck: false });
+    const value = h('textarea', { id: 'new-field-value', className: 'compact', rows: 1, spellcheck: false });
+    const hint = h('p', { className: 'hint', id: 'new-field-hint' });
+    const error = h('p', { className: 'error', role: 'alert', id: 'new-field-error' });
+    value.setAttribute('aria-describedby', 'new-field-hint new-field-error');
+    const close = () => {
+      draft.hidden = true;
+      picker.hidden = false;
+      key.value = value.value = error.textContent = '';
+    };
+    const add = button('追加', () => {
+      add.disabled = true;
+      send({ field: 'newField', key: key.value, value: value.value }, (reason) => {
+        add.disabled = false;
+        if (!reason) return close();
+        error.textContent = reason;
+      });
+    });
+    add.className = 'primary';
+    const draft = h('div', { className: 'field draft', hidden: true }, [
+      title,
+      key,
+      value,
+      error,
+      hint,
+      h('div', { className: 'actions' }, [add, button('やめる', close)]),
+    ]);
+
+    value.addEventListener('input', () => fitHeight(value));
+    guardPicker(picker);
+    picker.addEventListener('change', () => {
+      const known = picker.value !== OTHER;
+      key.value = known ? picker.value : '';
+      key.hidden = known;
+      title.textContent = known ? fieldLabel(picker.value) : 'ほかの項目';
+      hint.textContent = fieldHint(picker.value);
+      picker.value = '';
+      picker.hidden = true;
+      draft.hidden = false;
+      fitHeight(value);
+      (known ? value : key).focus();
+    });
+    syncers.push(() => {
+      if (isEditing(picker)) return;
+      const used = state.form.fields.map((candidate) => candidate.key);
+      picker.replaceChildren(
+        h('option', { value: '', textContent: '＋ 項目を追加' }),
+        ...Object.keys(FIELDS)
+          .filter((name) => !used.includes(name))
+          .map((name) => h('option', { value: name, textContent: fieldLabel(name) })),
+        h('option', { value: OTHER, textContent: 'ほかの項目…' }),
+      );
+    });
+    return h('div', { className: 'new-field' }, [picker, draft]);
   }
 
   function buildSection(name) {
@@ -225,10 +343,7 @@
     let rowSyncers = [];
     let count = -1;
 
-    add.addEventListener('keydown', (event) => {
-      // 閉じたまま矢印や文字のキーで選ばれて、意図しない進み先が加わるのを防ぐ。
-      if (!event.altKey && (/^Arrow|^Page|^Home$|^End$/.test(event.key) || /^\S$/.test(event.key))) event.preventDefault();
-    });
+    guardPicker(add);
     add.addEventListener('change', () => {
       const to = add.value;
       add.value = '';
@@ -329,12 +444,12 @@
   let fieldCount = 0;
 
   /**
-   * 1つの入力欄。1行の欄は確定したとき、複数行の欄は入力が止まるたびに反映する。
+   * 1つの入力欄。1行の欄とcompactの欄は確定したとき、multilineの欄は入力が止まるたびに反映する。
    * 反映できない値は、欄に残したまま理由を表示する。
    */
-  function field({ label, hint, multiline = false, read, edit }) {
+  function field({ label, hint, multiline = false, compact = false, read, edit, register = (sync) => syncers.push(sync) }) {
     const id = `field-${++fieldCount}`;
-    const input = h(multiline ? 'textarea' : 'input', { id, spellcheck: false });
+    const input = h(multiline || compact ? 'textarea' : 'input', { id, spellcheck: false, ...(compact && { className: 'compact', rows: 1 }) });
     const error = h('p', { className: 'error', role: 'alert', id: `${id}-error` });
     input.setAttribute('aria-describedby', `${id}-hint ${id}-error`);
     let sent;
@@ -361,9 +476,7 @@
       });
     };
     const resize = () => {
-      if (!multiline) return;
-      input.style.height = 'auto';
-      input.style.height = `${input.scrollHeight + 2}px`;
+      if (multiline || compact) fitHeight(input);
     };
 
     if (multiline) {
@@ -378,6 +491,7 @@
         timer = setTimeout(commit, INPUT_DELAY_MS);
       });
     }
+    if (compact) input.addEventListener('input', resize);
     input.addEventListener('change', commit);
     input.addEventListener('blur', () => {
       commit();
@@ -394,7 +508,7 @@
       resize();
     });
 
-    syncers.push(sync);
+    register(sync);
     return h('div', { className: 'field' }, [
       h('label', { htmlFor: id }, [label]),
       input,
@@ -416,6 +530,18 @@
     const seq = ++sequence;
     pending.set(seq, done);
     post({ type: 'edit', seq, edit });
+  }
+
+  /** 選択欄が閉じたまま、矢印や文字のキーで選ばれるのを防ぐ。 */
+  function guardPicker(picker) {
+    picker.addEventListener('keydown', (event) => {
+      if (!event.altKey && (/^Arrow|^Page|^Home$|^End$/.test(event.key) || /^\S$/.test(event.key))) event.preventDefault();
+    });
+  }
+
+  function fitHeight(input) {
+    input.style.height = 'auto';
+    input.style.height = `${input.scrollHeight + 2}px`;
   }
 
   /** エディタ側を操作している間は、フォーカスが残っていても入力中とみなさない。 */

@@ -93,7 +93,8 @@ flowchart TD
 
 ### 文書全体
 
-- frontmatterは[Agent Skillsの仕様](https://agentskills.io/specification)に従う。独自の項目は追加しない。
+- frontmatterは[Agent Skillsの仕様](https://agentskills.io/specification)に従う。この書き方のために加える項目はない。
+- `license`などの任意の項目は、図に表れない。仕様にない項目も書けるが、claude.aiへのアップロードなど、受け付けられない場合がある。
 - H1は図のタイトルになる。H1がなければ、frontmatterの`name`を使う。
 - コードブロック内の見出しとリンクは、図に反映しない。
 

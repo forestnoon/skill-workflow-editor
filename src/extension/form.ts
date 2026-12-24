@@ -3,6 +3,7 @@ import {
   EditError,
   START_ID,
   addConnector,
+  addField,
   addReference,
   addStep,
   connectInOrder,
@@ -12,6 +13,7 @@ import {
   removeConnector,
   removeStep,
   renameStep,
+  setField,
   setFrontmatter,
   setSection,
   setStepContent,
@@ -30,6 +32,7 @@ export type Selection = { kind: 'basic' } | { kind: 'section'; name: ReservedNam
 
 type FormEdit =
   | { field: 'name' | 'description' | 'title'; value: string }
+  | { field: 'newField' | 'field'; key: string; value: string }
   | { field: 'section'; name: ReservedName; value: string }
   | { field: 'stepTitle' | 'stepContent'; id: string; value: string }
   | { field: 'newConnector'; id: string; to: string }
@@ -345,6 +348,10 @@ function toTextEdit(source: string, edit: FormEdit): TextEdit {
     case 'name':
     case 'description':
       return setFrontmatter(source, edit.field, edit.value);
+    case 'newField':
+      return addField(source, edit.key, edit.value);
+    case 'field':
+      return setField(source, edit.key, edit.value);
     case 'title':
       return setTitle(source, edit.value);
     case 'section':

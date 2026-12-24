@@ -1,5 +1,6 @@
 import GithubSlugger from 'github-slugger';
-import { isScalar, parseDocument, stringify, type YAMLMap } from 'yaml';
+import { isMap, parseDocument, stringify } from 'yaml';
+import { encodeValue, fieldBlock, findPair, type FieldBlock } from './fields';
 import { END_ID, END_TITLE, RESERVED_HEADINGS, type ReservedName, type SkillDocument } from './model';
 import { analyzeSkill, conditionOf, decode, inlineText, normalizePath, walk, type Analysis, type Section } from './parse';
 import { LEAD, contentOf, isBulletList, lineStart, normalize, regionOf, wholeContentOf } from './region';
@@ -15,6 +16,7 @@ export interface TextEdit {
 export class EditError extends Error {}
 
 const BROKEN_STRUCTURE = 'Markdownの構造が崩れるため、反映していません。閉じていないコードブロックなどがないか確認してください。';
+const BROKEN_FRONTMATTER = 'frontmatterを読み取れないため、反映していません。Markdownを直接直してください。';
 const STEP_NOT_FOUND = '対象のステップが見つかりません。表示が更新されてから、もう一度お試しください。';
 
 type Escape = (text: string) => string;
@@ -27,22 +29,12 @@ export function applyTextEdit(source: string, { start, end, text }: TextEdit): s
 
 /** 該当する値だけを書き換え、ほかの項目やコメントには触れない。 */
 export function setFrontmatter(source: string, key: 'name' | 'description', value: string): TextEdit {
-  const { doc, root } = analyzeSkill(source);
   const scalar = stringify(value.trim().replace(/\s*\n\s*/g, ' '), { lineWidth: 0 }).trimEnd();
-  const newline = eol(source);
-  const node = root.children[0];
+  const block = readableBlock(source);
+  if (!block) return difference(source, withFrontmatter(source, `${key}: ${scalar}`));
 
-  if (node?.type !== 'yaml') {
-    const block = ['---', `${key}: ${scalar}`, '---'].join(newline);
-    return difference(source, block + newline + (source.trim() ? newline + source : ''));
-  }
-  if (doc.frontmatter?.error) throw new EditError('frontmatterを読み取れないため、反映していません。Markdownを直接直してください。');
-
-  const start = source.indexOf('\n', node.position!.start.offset) + 1;
-  const end = lineStart(source, node.position!.end.offset!);
-  const { contents } = parseDocument(source.slice(start, end));
-  const pair = (contents as YAMLMap | null)?.items?.find((item) => isScalar(item.key) && item.key.value === key);
-  const range = (pair?.value as { range?: [number, number, number] } | null)?.range;
+  const { start, end } = block;
+  const range = findPair(block, key)?.value?.range;
   if (range) {
     const raw = source.slice(start + range[0], start + range[1]);
     const prefix = /\s/.test(source[start + range[0] - 1]!) ? '' : ' ';
@@ -52,7 +44,73 @@ export function setFrontmatter(source: string, key: 'name' | 'description', valu
     );
   }
   const offset = key === 'name' ? start : end;
-  return difference(source, splice(source, offset, `${key}: ${scalar}${newline}`));
+  return difference(source, splice(source, offset, `${key}: ${scalar}${eol(source)}`));
+}
+
+/** nameとdescription以外の項目を加える。 */
+export function addField(source: string, key: string, value: string): TextEdit {
+  const name = key.trim();
+  if (!name) throw new EditError('項目名を入力してください。');
+  if (!/^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u.test(name)) {
+    throw new EditError('項目名には、文字、数字、「-」「_」「.」だけを使えます。');
+  }
+  if (name === 'name' || name === 'description') throw new EditError(`「${name}」は、専用の欄で入力してください。`);
+  if (!value.trim()) throw new EditError('値を入力してください。');
+  const block = readableBlock(source);
+  if (block && findPair(block, name)) throw new EditError(`「${name}」は、すでにあります。`);
+  return setField(source, name, value);
+}
+
+/** nameとdescription以外の項目を書き換える。値を空にすると、項目ごと取り除く。 */
+export function setField(source: string, key: string, value: string): TextEdit {
+  const block = readableBlock(source);
+  const pair = block && findPair(block, key);
+  if (!value.trim() && !pair) return difference(source, source);
+
+  const text = pair ? block.text.slice(pair.value?.range?.[0] ?? 0, pair.value?.range?.[1] ?? 0) : '';
+  const encoded = encodeValue(value, { nested: key === 'metadata', prose: /^[|>]/.test(text) });
+  const written = parseDocument(`x:${encoded}`);
+  if (key === 'metadata' && value.trim() && !isMap(written.get('x'))) {
+    throw new EditError('metadataは、1行に1つ「author: 名前」の形で入力してください。コロンの後には空白が要ります。');
+  }
+
+  const newline = eol(source);
+  const line = `${key}:${encoded}`.replace(/\n/g, newline);
+  let result: string;
+  if (!block) result = withFrontmatter(source, line);
+  else if (!pair) result = splice(source, block.end, line + newline);
+  else {
+    const keyEnd = block.start + pair.key.range![1];
+    const end = block.start + (pair.value?.range?.[1] ?? pair.key.range![1]);
+    const valueEnd = keyEnd + source.slice(keyEnd, end).trimEnd().length;
+    if (value.trim()) {
+      result = source.slice(0, keyEnd) + line.slice(key.length) + source.slice(Math.max(valueEnd, source.indexOf(':', keyEnd) + 1));
+    } else {
+      result = source.slice(0, lineStart(source, block.start + pair.key.range![0])) + source.slice(source.indexOf('\n', valueEnd) + 1);
+    }
+  }
+
+  // ほかの項目が変わらず、この項目だけが意図した値になったことを確かめる。
+  const values = (target: FieldBlock | undefined): Record<string, unknown> => ({ ...(target?.doc.toJS() as object | null) });
+  const expected = values(block);
+  if (value.trim()) expected[key] = (written.toJS() as { x: unknown }).x;
+  else delete expected[key];
+  const after = fieldBlock(result, analyzeSkill(result).root);
+  if (!after || after.doc.errors.length || JSON.stringify(values(after)) !== JSON.stringify(expected)) {
+    throw new EditError('frontmatterのほかの項目に影響するため、反映していません。Markdownを直接直してください。');
+  }
+  return difference(source, result);
+}
+
+function readableBlock(source: string): FieldBlock | undefined {
+  const { doc, root } = analyzeSkill(source);
+  if (doc.frontmatter?.error) throw new EditError(BROKEN_FRONTMATTER);
+  return fieldBlock(source, root);
+}
+
+function withFrontmatter(source: string, line: string): string {
+  const newline = eol(source);
+  return ['---', line, '---'].join(newline) + newline + (source.trim() ? newline + source : '');
 }
 
 /** 図のタイトルになるH1を書き換える。空にすると取り除く。 */
@@ -392,7 +450,7 @@ export function addReference(source: string, options: { step?: string; path: str
 
   const section = before.sections.find((candidate) => candidate.reserved === 'references');
   const items = (doc: SkillDocument) =>
-    doc.reserved.filter((reserved) => reserved.name === 'references').flatMap((reserved) => reserved.items);
+    doc.reserved.filter((reserved) => reserved.name === 'references').flatMap((reserved) => reserved.items.map((item) => item.text));
   if (section?.references.some((reference) => reference.path === path)) {
     throw new EditError('Referencesに、同じ資料がすでにあります。');
   }

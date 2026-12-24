@@ -3,6 +3,7 @@ export { findMissing, type Missing } from './compare';
 export {
   EditError,
   addConnector,
+  addField,
   addReference,
   addStep,
   applyTextEdit,
@@ -11,6 +12,7 @@ export {
   removeConnector,
   removeStep,
   renameStep,
+  setField,
   setFrontmatter,
   setSection,
   setStepContent,
