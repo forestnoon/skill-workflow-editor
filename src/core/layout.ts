@@ -1,4 +1,5 @@
 import dagre from '@dagrejs/dagre';
+import { branchOffset, layoutBranch, placeBranch, type Branch, type GuideNode, type Guides } from './branch';
 import { FONT, LINE_HEIGHT, layoutCard, type StepNode } from './card';
 import { checkSkill } from './check';
 import { LABELS } from './language';
@@ -14,6 +15,8 @@ const MIN_WIDTH = 440;
 const SECTION_GAP = 28;
 const LABEL_MAX_WIDTH = 170;
 const MAX_PANEL_ITEMS = 6;
+/** 横に資料があるステップの、線のつなぎ方。insetは角からの余白、gapは線同士の間、leadはまっすぐ進める長さ。 */
+const DOCK = { inset: 24, gap: 28, lead: 14 } as const;
 
 export interface Point {
   x: number;
@@ -73,18 +76,22 @@ export interface Layout {
   steps: StepNode[];
   terminals: TerminalNode[];
   edges: EdgePath[];
+  guides: GuideNode[];
   panels: Panel[];
 }
 
 const MAX_LABEL_WIDTH = 150;
 
-/** 開いているカードと枠のID。予約見出しの枠は、ステップのIDと重ならないよう「#」を付けて表す。「all」なら、すべて開く。 */
+/**
+ * 開いているカードと枠のID。ステップのIDと重ならないよう、予約見出しの枠は「#」、資料は「@」で始める。
+ * 「all」なら、すべて開く。ただし、同じ資料は最初の1回だけにする。
+ */
 export type OpenIds = ReadonlySet<string> | 'all';
 
 const isOpen = (opened: OpenIds, id: string) => opened === 'all' || opened.has(id);
 
-export function layoutSkill(doc: SkillDocument, opened: OpenIds = new Set()): Layout {
-  const flow = layoutFlow(doc, opened);
+export function layoutSkill(doc: SkillDocument, opened: OpenIds = new Set(), guides: Guides = new Map()): Layout {
+  const flow = layoutFlow(doc, opened, guides);
   const inner = Math.max(MIN_WIDTH, flow.width);
   const panels: Panel[] = [];
   let y = MARGIN;
@@ -129,6 +136,7 @@ export function layoutSkill(doc: SkillDocument, opened: OpenIds = new Set()): La
     ...panels.map((panel) => panel.y + panel.height),
     ...flow.terminals.map((node) => node.y + node.height),
     ...flow.steps.map((node) => node.y + node.height),
+    ...flow.guides.map((node) => node.y + node.height),
   );
 
   return {
@@ -139,6 +147,7 @@ export function layoutSkill(doc: SkillDocument, opened: OpenIds = new Set()): La
     steps: flow.steps,
     terminals: flow.terminals,
     edges: flow.edges,
+    guides: flow.guides,
     panels,
   };
 }
@@ -169,11 +178,13 @@ interface Flow {
   steps: StepNode[];
   terminals: TerminalNode[];
   edges: EdgePath[];
+  guides: GuideNode[];
 }
 
-function layoutFlow(doc: SkillDocument, opened: OpenIds): Flow {
+/** widenedは、資料を置く場所が両隣になかったため、あらかじめ幅を広げておくステップ。 */
+function layoutFlow(doc: SkillDocument, opened: OpenIds, guides: Guides, widened: ReadonlySet<string> = new Set()): Flow {
   const first = doc.steps[0];
-  if (!first) return { width: 0, height: 0, steps: [], terminals: [], edges: [] };
+  if (!first) return { width: 0, height: 0, steps: [], terminals: [], edges: [], guides: [] };
 
   const graph = new dagre.graphlib.Graph({ multigraph: true });
   graph.setGraph({ rankdir: 'TB', nodesep: 40, edgesep: 24, ranksep: 44 });
@@ -190,13 +201,21 @@ function layoutFlow(doc: SkillDocument, opened: OpenIds): Flow {
   addTerminal(START_ID, LABELS.start);
   const notices = new Map<string, string>();
   for (const { code, step } of checkSkill(doc)) {
-    if (step && LABELS.notices[code] && !notices.has(step)) notices.set(step, code);
+    if (step && LABELS.notices[code] && (!notices.has(step) || code === 'file-as-next')) notices.set(step, code);
   }
   const steps = new Map<string, StepNode>();
+  const branches = new Map<string, Branch>();
+  const seen = new Set<string>();
   for (const step of doc.steps) {
     const node = layoutCard(step, isOpen(opened, step.id), notices.get(step.id));
     steps.set(step.id, node);
-    graph.setNode(step.id, { width: node.width, height: node.height });
+    const branch = layoutBranch(step, guides, (id, repeated) => isOpen(opened, id) && !(opened === 'all' && repeated), seen);
+    if (branch) branches.set(step.id, branch);
+    // カードが中央に残るよう、広げるときは左右に同じだけ広げる。
+    graph.setNode(step.id, {
+      width: node.width + (branch && widened.has(step.id) ? branch.width * 2 : 0),
+      height: heightWith(node, branch),
+    });
   }
   if (doc.edges.some((edge) => edge.to === END_ID)) addTerminal(END_ID, LABELS.end);
 
@@ -220,8 +239,14 @@ function layoutFlow(doc: SkillDocument, opened: OpenIds): Flow {
   for (const [id, node] of [...steps, ...terminals]) {
     const { x, y } = graph.node(id) as Point;
     node.x = x - node.width / 2;
-    node.y = y - node.height / 2;
+    // 横の資料の方が高いときは、前のステップから離れないよう、上にそろえる。
+    node.y = y - heightWith(node, branches.get(id)) / 2;
   }
+
+  const docks = dockEdges(
+    edges.filter(({ from, to }) => from !== to).map((edge) => ({ ...edge, points: (graph.edge(edge.from, edge.to, edge.name) as { points: Point[] }).points })),
+    new Map([...branches.keys()].map((id) => [id, { node: steps.get(id)!, area: graph.node(id) as Box }])),
+  );
 
   const paths = edges.map((edge): EdgePath => {
     const placed = graph.edge(edge.from, edge.to, edge.name) as { points: Point[]; x?: number; y?: number };
@@ -230,7 +255,7 @@ function layoutFlow(doc: SkillDocument, opened: OpenIds): Flow {
     const loop = edge.from === edge.to ? steps.get(edge.from) : undefined;
     if (loop) placed.y = loop.y + loop.height / 2;
     return {
-      points: loop ? loopPoints(loop, placed.x!) : placed.points.map(({ x, y }) => ({ x, y })),
+      points: loop ? loopPoints(loop, placed.x!) : docks.get(edge.name)!,
       back: from !== undefined && to !== undefined && to <= from,
       label: edge.lines.length
         ? {
@@ -244,18 +269,23 @@ function layoutFlow(doc: SkillDocument, opened: OpenIds): Flow {
     };
   });
 
+  const cramped = placeBranches(branches, steps, terminals, paths, widened);
+  if (cramped.length) return layoutFlow(doc, opened, guides, new Set([...widened, ...cramped]));
+
   const flow: Flow = {
     width: 0,
     height: 0,
     steps: [...steps.values()],
     terminals: [...terminals.values()],
     edges: paths,
+    guides: [...branches.values()].flatMap((branch) => branch.guides),
   };
 
   // 戻る線やラベルがノードの外側を通ることがあるため、実際の範囲を測り直す。
   const boxes: Box[] = [
     ...flow.steps,
     ...flow.terminals,
+    ...flow.guides,
     ...paths.flatMap((path) => (path.label ? [path.label] : [])),
     ...paths.flatMap((path) => path.points.map((point) => ({ ...point, width: 0, height: 0 }))),
   ];
@@ -265,6 +295,105 @@ function layoutFlow(doc: SkillDocument, opened: OpenIds): Flow {
   flow.height = Math.max(...boxes.map((box) => box.y + box.height)) - top;
   translate(flow, -left, -top);
   return flow;
+}
+
+/** 横の資料が下にはみ出す分も含めた、ステップの高さ。 */
+function heightWith(node: Box, branch: Branch | undefined): number {
+  return branch ? Math.max(node.height, branchOffset(branch, node) + branch.height) : node.height;
+}
+
+interface Dock {
+  points: Point[];
+  near: Point;
+  above: boolean;
+  node: StepNode;
+  /** 横の資料も含めた場所。x・yは中心の座標。 */
+  area: Box;
+  x: number;
+  /** 線の始まりか終わりか。 */
+  start: boolean;
+}
+
+/**
+ * 横に資料があるステップでは、線をカードの上下の辺につなぎ直す。
+ * 資料の横を通り過ぎるまではまっすぐ進め、同じ辺につながる線は、重ならないように間を空ける。
+ */
+function dockEdges(edges: { name: string; from: string; to: string; points: Point[] }[], areas: Map<string, { node: StepNode; area: Box }>): Map<string, Point[]> {
+  const sides = new Map<string, Dock[]>();
+  const result = new Map<string, Point[]>();
+  for (const { name, from, to, points } of edges) {
+    const copy = points.map(({ x, y }) => ({ x, y }));
+    result.set(name, copy);
+    for (const start of [true, false]) {
+      const id = start ? from : to;
+      const place = areas.get(id);
+      if (!place) continue;
+      const near = points.at(start ? 1 : -2)!;
+      const above = near.y < place.area.y;
+      const key = `${above ? '-' : '+'}${id}`;
+      const { node } = place;
+      const x = Math.min(node.x + node.width - DOCK.inset, Math.max(node.x + DOCK.inset, points.at(start ? 0 : -1)!.x));
+      sides.set(key, [...(sides.get(key) ?? []), { ...place, points: copy, near, above, x, start }]);
+    }
+  }
+  for (const docks of sides.values()) {
+    docks.sort((a, b) => a.near.x - b.near.x);
+    const { node } = docks[0]!;
+    const gap = Math.min(DOCK.gap, (node.width - DOCK.inset * 2) / docks.length);
+    docks.forEach((dock, index) => {
+      if (index) dock.x = Math.max(dock.x, docks[index - 1]!.x + gap);
+    });
+    let limit = node.x + node.width - DOCK.inset;
+    for (const dock of docks.toReversed()) {
+      dock.x = Math.min(dock.x, limit);
+      limit = dock.x - gap;
+    }
+    for (const { points, above, area, x, start } of docks) {
+      const sign = above ? -1 : 1;
+      const y = above ? node.y : node.y + node.height;
+      const outer = area.y + (sign * area.height) / 2;
+      const ends = [{ x, y }, ...(Math.abs(outer - y) < 1 ? [] : [{ x, y: outer }]), { x, y: outer + sign * DOCK.lead }];
+      if (start) points.splice(0, 1, ...ends);
+      else points.splice(-1, 1, ...ends.reverse());
+    }
+  }
+  return result;
+}
+
+/** すべての資料を置き、場所が足りなかったステップのIDを返す。 */
+function placeBranches(
+  branches: Map<string, Branch>,
+  steps: Map<string, StepNode>,
+  terminals: Map<string, TerminalNode>,
+  paths: EdgePath[],
+  widened: ReadonlySet<string>,
+): string[] {
+  if (!branches.size) return [];
+  const obstacles: Box[] = [...steps.values(), ...terminals.values(), ...paths.flatMap(({ points, label }) => [...along(points), ...(label ? [label] : [])])];
+  const cramped: string[] = [];
+  for (const [id, branch] of branches) {
+    const step = steps.get(id)!;
+    if (placeBranch(branch, step, obstacles.filter((box) => box !== step), widened.has(id))) {
+      obstacles.push(...branch.guides.flatMap((guide) => [guide, ...(guide.label ? [guide.label] : [])]));
+    } else {
+      cramped.push(id);
+    }
+  }
+  return cramped;
+}
+
+/** 線が通る場所を、細かい点の並びで表す。 */
+function along(points: Point[]): Box[] {
+  return points.slice(1).flatMap((to, index) => {
+    const from = points[index]!;
+    const count = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 8);
+    return Array.from({ length: count + 1 }, (_, at) => ({
+      x: from.x + ((to.x - from.x) * at) / (count || 1),
+      y: from.y + ((to.y - from.y) * at) / (count || 1),
+      width: 0,
+      height: 0,
+    }));
+  });
 }
 
 /**
@@ -326,6 +455,7 @@ function translate(flow: Flow, dx: number, dy: number): void {
     ...flow.steps,
     ...flow.terminals,
     ...flow.edges.flatMap((edge) => [...edge.points, ...(edge.label ? [edge.label] : [])]),
+    ...flow.guides.flatMap((guide) => [guide, ...guide.line, ...(guide.label ? [guide.label] : [])]),
   ];
   for (const point of points) {
     point.x += dx;

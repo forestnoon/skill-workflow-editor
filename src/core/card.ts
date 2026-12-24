@@ -1,3 +1,4 @@
+import { isGuide } from './guide';
 import { LABELS } from './language';
 import type { Box, Point } from './layout';
 import type { Block, Detail, FileReference, Run, Step } from './model';
@@ -38,7 +39,7 @@ export interface StepNode extends Box {
 
 export function layoutCard(step: Step, open: boolean, noticeCode: string | undefined): StepNode {
   const notice = noticeCode && LABELS.notices[noticeCode];
-  const files = step.references.filter(({ path }, index, all) => all.findIndex((other) => other.path === path) === index);
+  const files = step.references.filter(({ path }, index, all) => !isGuide(path) && all.findIndex((other) => other.path === path) === index);
   const expandable =
     JSON.stringify(step.content) !== JSON.stringify(step.summary) ||
     step.details.some((detail) => detail.blocks.length) ||

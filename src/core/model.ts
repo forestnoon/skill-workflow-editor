@@ -17,6 +17,17 @@ export interface FileReference {
   label: string;
   path: string;
   range: Range;
+  /** 「条件 → [資料](…)」の条件。 */
+  condition?: string;
+  /** 進み先のリストに書かれているか。ファイルには進めないため、注意で知らせる。 */
+  asNext?: boolean;
+}
+
+/** SKILL.mdから参照する、Markdownの資料の概要。 */
+export interface Guide {
+  title?: string;
+  description?: string;
+  sections: { title: string; start: Position }[];
 }
 
 /** 書式つきの文章の一部。 */

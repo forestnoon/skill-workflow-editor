@@ -1,3 +1,4 @@
+import { GUIDE, type GuideNode, type Guides } from './branch';
 import { FILE_INDENT, FONT, LINE_HEIGHT, type Shape, type StepNode } from './card';
 import { LABELS } from './language';
 import { PANEL, layoutSkill, type Box, type EdgePath, type OpenIds, type Point } from './layout';
@@ -12,6 +13,8 @@ export interface RenderOptions {
   interactive?: boolean;
   /** 中身をすべて見せるカードと枠のID。「all」ならすべて開き、指定しなければすべて閉じて描く。 */
   open?: OpenIds;
+  /** 参照しているMarkdownの資料の中身。なければ、名前だけのカードにする。 */
+  guides?: Guides;
 }
 
 const PALETTES = {
@@ -63,9 +66,9 @@ const FONT_FAMILY = "'Segoe UI', 'Yu Gothic UI', 'Hiragino Sans', 'Noto Sans JP'
  * スタイルシート、スクリプト、外部リソースは使わない。
  */
 export function renderSvg(doc: SkillDocument, options: RenderOptions = {}): string {
-  const { theme = 'light', interactive = false, open } = options;
+  const { theme = 'light', interactive = false, open, guides } = options;
   const colors = PALETTES[theme];
-  const layout = layoutSkill(doc, open);
+  const layout = layoutSkill(doc, open, guides);
   const name = doc.title || 'Skill';
 
   const parts = [
@@ -119,6 +122,7 @@ export function renderSvg(doc: SkillDocument, options: RenderOptions = {}): stri
     );
   }
 
+  for (const node of layout.guides) parts.push(...guideCard(node, colors, interactive));
   for (const node of layout.steps) parts.push(...stepCard(node, colors, interactive));
 
   // 線が重なっても条件を読めるよう、ラベルは最後に描く。
@@ -166,6 +170,54 @@ function stepCard(node: StepNode, colors: Palette, interactive: boolean): string
   return [`<g${attributes}>${parts.join('')}</g>`, ...controls];
 }
 
+/** 次へ進む線と見間違えないよう、矢印のない細かい点線でつなぎ、角を折った紙の形にする。 */
+function guideCard(node: GuideNode, colors: Palette, interactive: boolean): string[] {
+  const { x, y, width, height, line, label, path, toggle, open } = node;
+  const [start, corner, , end] = line as [Point, Point, Point, Point];
+  const { fold, padX, padY, indent } = GUIDE;
+  const right = x + width;
+  const border = node.missing ? colors.notice : colors.detailBorder;
+  const row = FONT.body * LINE_HEIGHT;
+  const link = (box: Box, content: string, line?: number) =>
+    interactive
+      ? `<g class="file" data-file="${escape(path)}"${line === undefined ? '' : ` data-line="${line}"`} role="link" tabindex="0"><title>${escape(LABELS.openFile(path))}</title>${rect(box, 2, 'transparent')}${content}</g>`
+      : content;
+
+  const parts = [
+    `<path d="M${num(start.x)} ${num(start.y)}H${num(corner.x)}V${num(end.y)}H${num(end.x)}" fill="none" stroke="${colors.line}" stroke-width="1.2" stroke-dasharray="1.5 3.5" stroke-linecap="round"/>`,
+    `<path d="M${num(x)} ${num(y)}H${num(right - fold)}L${num(right)} ${num(y + fold)}V${num(y + height)}H${num(x)}z" fill="${colors.detail}" stroke="${border}" stroke-linejoin="round"/>`,
+    `<path d="M${num(right - fold)} ${num(y)}v${fold}h${fold}" fill="none" stroke="${border}" stroke-linejoin="round"/>`,
+    link(
+      { x: x + padX - 4, y: y + padY - 1, width: width - padX * 2 + 4 - fold / 2, height: node.title.length * row + 2 },
+      text(node.title, x + padX, y + padY, FONT.body, colors.link, { bold: true }),
+    ),
+  ];
+  if (label) {
+    parts.push(rect(label, 3, colors.background), text(label.lines, label.x + label.width / 2, label.y + 2, FONT.label, colors.text, { center: true }));
+  }
+  if (node.fileName) parts.push(text([node.fileName], x + padX, y + node.metaY, FONT.body, colors.muted));
+  if (interactive && toggle) {
+    const button = toggleButton({ x: x + toggle.x, y: y + toggle.y }, node.id, node.title.join(' '), open, colors, node.status);
+    parts.push(node.repeated ? button.replace('<g ', '<g data-repeated ') : button);
+  } else {
+    const status = node.missing || open || !node.repeated ? (open ? undefined : node.status) : LABELS.repeated;
+    if (status) parts.push(text([status], right - padX - measure(status, FONT.body), y + node.metaY, FONT.body, node.missing ? colors.notice : colors.muted));
+  }
+  parts.push(text(node.description.lines, x + padX, y + node.description.y, FONT.body, colors.muted));
+  for (const section of node.sections) {
+    const top = y + section.y;
+    parts.push(
+      text(['•'], x + padX, top, FONT.body, colors.muted),
+      link(
+        { x: x + padX + indent - 4, y: top, width: width - padX * 2 - indent + 8, height: section.lines.length * row },
+        text(section.lines, x + padX + indent, top, FONT.body, colors.text),
+        section.start.line,
+      ),
+    );
+  }
+  return parts;
+}
+
 /** 書式の違う文章を、1行に続けて描く。幅はフォントによって変わるため、位置は行の先頭だけを決める。 */
 function richText({ x, y, size, runs, tone }: Shape & { kind: 'text' }, colors: Palette, interactive: boolean): string {
   const spans = runs.map((run) => {
@@ -200,9 +252,8 @@ function fileLink({ x, y, width, height, label, path }: Shape & { kind: 'file' }
 }
 
 /** 閉じているときは右向き、開いているときは下向きの印にする。 */
-function toggleButton({ x, y }: Point, id: string, name: string, open: boolean, colors: Palette): string {
+function toggleButton({ x, y }: Point, id: string, name: string, open: boolean, colors: Palette, caption = open ? LABELS.close : LABELS.open): string {
   const label = LABELS.toggle(name, open);
-  const caption = open ? LABELS.close : LABELS.open;
   const width = measure(caption, FONT.body);
   const arrow = open ? 'm-4 -2l4 4l4 -4' : 'm-2 -4l4 4l-4 4';
   return (

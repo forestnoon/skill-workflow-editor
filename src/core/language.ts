@@ -30,6 +30,11 @@ export interface Labels {
   open: string;
   close: string;
   more(count: number): string;
+  /** 資料の見出しの数。 */
+  sections(count: number): string;
+  /** 前にも出てきたため、中身を省いた資料に添える。 */
+  repeated: string;
+  missingFile: string;
   diagramOf(name: string): string;
   openFile(path: string): string;
   toggle(name: string, open: boolean): string;
@@ -50,12 +55,16 @@ export const LABELS: Labels = {
     'unreachable-step': 'Not reachable from the start',
     'undecided-step': 'Next step not decided',
     'missing-condition': 'Missing condition',
+    'file-as-next': 'A file is not a next step',
   },
   start: 'Start',
   end: 'End',
   open: 'Details',
   close: 'Close',
   more: (count) => `${count} more`,
+  sections: (count) => (count === 1 ? '1 section' : `${count} sections`),
+  repeated: 'Shown earlier',
+  missingFile: 'File not found',
   diagramOf: (name) => `Workflow diagram of ${name}`,
   openFile: (path) => `Open ${path}`,
   toggle: (name, open) => `${open ? 'Hide' : 'Show'} details of "${name}"`,

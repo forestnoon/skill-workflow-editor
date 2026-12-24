@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { END_ID, LABELS, checkSkill, findMissing, parseSkill, renderSvg } from '../core';
+import { END_ID, LABELS, checkSkill, findMissing, isGuide, parseGuide, parseSkill, renderSvg } from '../core';
 
 const USAGE = `Usage: node check.cjs <SKILL.md> [--original <original SKILL.md>] [--svg <output.svg>]
 
@@ -57,7 +57,14 @@ function main(): number {
     for (const { kind, text, line } of missing) console.log(`- ${KINDS[kind]} (line ${line + 1} of the original): ${text}`);
   }
   if (values.svg) {
-    writeFileSync(values.svg, renderSvg(doc));
+    const paths = new Set(doc.steps.flatMap((step) => step.references.map(({ path }) => path)).filter(isGuide));
+    const guides = new Map(
+      [...paths].map((path) => {
+        const target = resolve(dirname(file), path);
+        return [path, existsSync(target) ? parseGuide(readFileSync(target, 'utf8')) : undefined] as const;
+      }),
+    );
+    writeFileSync(values.svg, renderSvg(doc, { guides }));
     console.log(`\nWrote the diagram to ${values.svg}`);
   }
   return problems.some(({ severity }) => severity !== 'info') ? 1 : 0;

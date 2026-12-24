@@ -160,18 +160,21 @@
   }
 
   const toggles = () => [...diagram.querySelectorAll('.toggle')];
+  /** まとめて開くものは、同じ資料が何度も並ばないよう、前にも出てきた資料を除く。 */
+  const mainToggles = () => toggles().filter((toggle) => toggle.dataset.repeated === undefined);
   const isOpen = (toggle) => toggle.getAttribute('aria-expanded') === 'true';
 
   function showOpenAll() {
     openAll.hidden = !toggles().length;
-    openAll.textContent = toggles().every(isOpen) ? t('Close all') : t('Open all');
+    openAll.textContent = mainToggles().every(isOpen) ? t('Close all') : t('Open all');
   }
 
   openAll.addEventListener('click', () => {
     // 今見えているカードのうち、一番上のものを基準にする。
     const { top } = diagram.getBoundingClientRect();
     anchor = toggles().find((toggle) => toggle.getBoundingClientRect().top >= top)?.dataset.toggle;
-    vscode.postMessage({ type: 'open', ids: toggles().map((toggle) => toggle.dataset.toggle), open: !toggles().every(isOpen) });
+    const open = !mainToggles().every(isOpen);
+    vscode.postMessage({ type: 'open', ids: (open ? mainToggles() : toggles()).map((toggle) => toggle.dataset.toggle), open });
   });
 
   document.getElementById('export').addEventListener('click', () => vscode.postMessage({ type: 'export' }));
@@ -187,7 +190,7 @@
     const toggle = target.closest('.toggle');
     const step = target.closest('.step');
     if (file) {
-      vscode.postMessage({ type: 'openFile', path: file.dataset.file });
+      vscode.postMessage({ type: 'openFile', path: file.dataset.file, line: file.dataset.line && Number(file.dataset.line) });
     } else if (toggle) {
       anchor = toggle.dataset.toggle;
       vscode.postMessage({ type: 'open', ids: [anchor], open: !isOpen(toggle) });

@@ -30,6 +30,7 @@ Select the workflow icon in the Activity Bar to open the Skill Editor, which sho
 - Select an item in the outline or a card in the diagram to edit it in the form.
 - Select **Details** on a card to open it and see everything in it. **Open all** opens every card at once.
 - Zoom with `Ctrl`+`+` and `Ctrl`+`-`, by pinching on a touchpad, or with `Ctrl` and the mouse wheel. `Ctrl`+`0` or the percentage above the diagram resets the zoom. On macOS, use `Cmd` for the keys.
+- Markdown files that a step refers to appear as cards beside it, with their title and summary. Select the number of sections, such as `12 sections`, to list the headings, and select a heading to open the file there.
 - Select a file name on a card or in the form to open that file in the editor.
 - Your changes appear in the Markdown and the diagram right away. Select **Save** to write them to the file.
 
@@ -60,7 +61,7 @@ You can also open the preview with the button at the top right of a SKILL.md, an
 
 Choose what to include and the file format. Which cards are open in the preview makes no difference.
 
-- **Full text** opens every card and leaves nothing out.
+- **Full text** opens every card and leaves nothing out of the steps. For the Markdown files they refer to, it shows the summary and headings.
 - **Summary** hides the details, so the flow is visible at a glance. Cards with more to show are marked with "…".
 
 Exported diagrams always use light colors. PNG files normally have twice the resolution.

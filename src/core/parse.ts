@@ -8,6 +8,7 @@ import { parse as parseYaml } from 'yaml';
 import { stepContent } from './content';
 import { fieldBlock, readFields } from './fields';
 import { WORDINGS, languageOf } from './language';
+import { isLead } from './region';
 import {
   END_ID,
   RESERVED_HEADINGS,
@@ -55,11 +56,15 @@ export function parseSkill(source: string): SkillDocument {
   return analyzeSkill(source).doc;
 }
 
-export function analyzeSkill(source: string): Analysis {
-  const root = fromMarkdown(source, {
+export function parseMarkdown(source: string): Root {
+  return fromMarkdown(source, {
     extensions: [frontmatter(['yaml'])],
     mdastExtensions: [frontmatterFromMarkdown(['yaml'])],
   });
+}
+
+export function analyzeSkill(source: string): Analysis {
+  const root = parseMarkdown(source);
 
   const { anchors, definitions } = collectTargets(root);
   const { titleNode, sections } = splitSections(root);
@@ -72,7 +77,8 @@ export function analyzeSkill(source: string): Analysis {
   for (const section of sections) {
     const { heading, body } = section;
     const links = collectLinks(body, definitions);
-    section.references = links.filter((link) => isFilePath(link.url)).map(toFileReference);
+    const next = body.find((node, index) => node.type === 'list' && index > 0 && isLead(body[index - 1]!));
+    section.references = links.filter((link) => isFilePath(link.url)).map((link) => toFileReference(link, next));
     const name = reservedName(heading);
     if (name) {
       section.reserved = name;
@@ -182,7 +188,7 @@ function splitSections(root: Root) {
   return { titleNode, sections };
 }
 
-function readFrontmatter(source: string, root: Root): Frontmatter | undefined {
+export function readFrontmatter(source: string, root: Root): Frontmatter | undefined {
   const node = root.children[0];
   if (node?.type !== 'yaml') return undefined;
   const range = rangeOf(node);
@@ -205,14 +211,16 @@ function reservedName(heading: Heading): ReservedName | undefined {
 
 function collectLinks(body: RootContent[], definitions: Map<string, string>): Link[] {
   const links: Link[] = [];
-  /** 同じ行の、直前のページ内リンクより後ろにある文章。 */
+  /** 同じ行の、直前の行き先か資料より後ろにある文章。 */
   let before = '';
   const visit = (node: Nodes): void => {
     if (node.type === 'paragraph' || node.type === 'heading' || node.type === 'tableCell') before = '';
     const url =
       node.type === 'link' ? node.url : node.type === 'linkReference' ? definitions.get(node.identifier) : undefined;
-    if (url) links.push({ label: inlineText(node), condition: conditionBefore(before), url, range: rangeOf(node) });
-    if (url?.startsWith('#')) {
+    const condition = conditionBefore(before);
+    if (url) links.push({ label: inlineText(node), condition, url, range: rangeOf(node) });
+    // 条件の中で触れているだけの資料は、条件の一部として残す。
+    if (url?.startsWith('#') || (url && condition !== undefined)) {
       before = '';
     } else if (!url && 'children' in node) {
       node.children.forEach(visit);
@@ -234,9 +242,11 @@ export function filePathOf(url: string): string | undefined {
   return isFilePath(url) ? normalizePath(decode(url.replace(/[?#].*$/, ''))) : undefined;
 }
 
-function toFileReference({ label, url, range }: Link): FileReference {
+function toFileReference({ label, url, range, condition }: Link, next: RootContent | undefined): FileReference {
   const path = filePathOf(url)!;
-  return { label: label || path, path, range };
+  const listed = next && rangeOf(next);
+  const asNext = listed && range.start.line >= listed.start.line && range.start.line <= listed.end.line;
+  return { label: label || path, path, range, ...(condition && { condition }), ...(asNext && { asNext }) };
 }
 
 /** `./a.md`と`a.md`を同じ資料として扱えるように揃える。 */

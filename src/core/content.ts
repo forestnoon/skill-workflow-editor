@@ -1,7 +1,8 @@
-import type { Nodes, Paragraph, PhrasingContent, RootContent } from 'mdast';
+import type { ListItem, Nodes, Paragraph, PhrasingContent, RootContent } from 'mdast';
 import { toString } from 'mdast-util-to-string';
 import type { Block, Detail, Run, StepContent } from './model';
-import { filePathOf, type Section } from './parse';
+import { isGuide } from './guide';
+import { conditionBefore, filePathOf, type Section } from './parse';
 import { regionOf } from './region';
 
 /** 書かれた改行と区別するための、行を分ける指定の印。 */
@@ -11,13 +12,13 @@ type Style = Omit<Run, 'text'>;
 
 /**
  * カードに表示する、ステップの中身。
- * 図の線になる進み先と、カードの下に並べる資料だけの行は、重ねて表示しないように除く。
+ * 図の線になる進み先と、カードの下や横に並べる資料だけの行は、重ねて表示しないように除く。
  */
 export function stepContent(source: string, section: Section, definitions: Map<string, string>): StepContent {
   const end = regionOf(source, section).content?.end ?? 0;
   const nodes = section.body
     .filter((node) => startOf(node) < end)
-    .map((node) => (node.type === 'list' ? { ...node, children: node.children.filter((item) => startOf(item) < end) } : node))
+    .map((node) => (node.type === 'list' ? { ...node, children: node.children.filter((item) => startOf(item) < end && !isBranch(item, definitions)) } : node))
     .filter((node) => node.type !== 'paragraph' || isProse(node));
 
   const content: RootContent[] = [];
@@ -33,6 +34,17 @@ export function stepContent(source: string, section: Section, definitions: Map<s
     content: blocks(content),
     details: details.map(({ heading, nodes: children }): Detail => ({ title: toRuns(heading, definitions), blocks: blocks(children) })),
   };
+}
+
+/** 「条件 → [資料](…)」だけの項目。条件は、資料への線の上に表示する。 */
+function isBranch({ children }: ListItem, definitions: Map<string, string>): boolean {
+  const [paragraph, ...others] = children;
+  if (paragraph?.type !== 'paragraph' || others.length) return false;
+  const links = paragraph.children.filter((child) => child.type === 'link' || child.type === 'linkReference');
+  const [link] = links;
+  if (links.length !== 1 || paragraph.children.at(-1) !== link) return false;
+  const path = filePathOf(link!.type === 'link' ? link!.url : (definitions.get(link!.identifier) ?? '#'));
+  return path !== undefined && isGuide(path) && conditionBefore(paragraph.children.slice(0, -1).map((child) => toString(child)).join('')) !== undefined;
 }
 
 /** 最初の段落を説明文とする。箇条書きから始まる場合は、その項目を並べる。 */

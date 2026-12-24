@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
-import { checkSkill, parseSkill, renderSvg, type SkillDocument } from '../core';
+import { checkSkill, parseSkill, renderSvg, type Guides, type SkillDocument } from '../core';
+import { readGuides } from './guides';
 import type { SkillPreview } from './preview';
 
 interface ExportOptions {
@@ -10,7 +11,8 @@ interface ExportOptions {
 
 export async function exportDiagram(document: vscode.TextDocument, openPreview: () => SkillPreview): Promise<void> {
   const doc = parseSkill(document.getText());
-  const options = await chooseOptions(doc);
+  const guides = await readGuides(document.uri, doc);
+  const options = await chooseOptions(doc, guides);
   if (!options) return;
   const { format, full } = options;
   const target = await vscode.window.showSaveDialog({
@@ -22,7 +24,7 @@ export async function exportDiagram(document: vscode.TextDocument, openPreview: 
 
   try {
     // 資料やREADMEに載せることを想定し、エディタのテーマにかかわらず、明るい配色で書き出す。
-    const svg = renderSvg(doc, { theme: 'light', open: full ? 'all' : undefined });
+    const svg = renderSvg(doc, { theme: 'light', open: full ? 'all' : undefined, guides });
     const content = format === 'svg' ? new TextEncoder().encode(`${svg}\n`) : await openPreview().toPng(svg);
     await vscode.workspace.fs.writeFile(target, content);
   } catch (error) {
@@ -35,11 +37,11 @@ export async function exportDiagram(document: vscode.TextDocument, openPreview: 
 }
 
 /** 中身と形式を、1回で選んでもらう。省くものがないSkillでは、形式だけを尋ねる。 */
-async function chooseOptions(doc: SkillDocument): Promise<ExportOptions | undefined> {
+async function chooseOptions(doc: SkillDocument, guides: Guides): Promise<ExportOptions | undefined> {
   const { t } = vscode.l10n;
   const png = t('Easy to paste into slides and documents');
   const svg = t('Stays sharp at any size');
-  const expandable = renderSvg(doc, { open: 'all' }) !== renderSvg(doc);
+  const expandable = renderSvg(doc, { open: 'all', guides }) !== renderSvg(doc, { guides });
   const items: (vscode.QuickPickItem & Partial<ExportOptions>)[] = expandable
     ? [
         { label: t('Every card opened'), kind: vscode.QuickPickItemKind.Separator },

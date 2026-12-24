@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { checkSkill, findMissing, parseSkill, renderSvg } from '../src/core';
+import { checkSkill, findMissing, parseGuide, parseSkill, renderSvg } from '../src/core';
 import { layoutSkill } from '../src/core/layout';
 import type { Block, Run } from '../src/core/model';
 import { measure, wrap, wrapCode, wrapRuns } from '../src/core/text';
@@ -263,7 +263,7 @@ describe('描画', () => {
   });
 
   it('閉じたカードには最初の段落とH3の名前を、開いたカードにはすべてを表示する', () => {
-    const doc = skill('## A\n\n**必ず**`npm test`を[規程](docs/a.md)どおり実行する。\n\n- 補足\n\n### 準備\n\n```sh\nrun one\n  two\n```\n\n- 済んだ → [B](#b)\n\n## B\n\n一言\n\n[終了](#end)\n');
+    const doc = skill('## A\n\n**必ず**`npm test`を[規程](docs/a.csv)どおり実行する。\n\n- 補足\n\n### 準備\n\n```sh\nrun one\n  two\n```\n\n- 済んだ → [B](#b)\n\n## B\n\n一言\n\n[終了](#end)\n');
     const texts = (open: string[]) =>
       layoutSkill(doc, new Set(open)).steps.map((node) =>
         node.shapes.flatMap((shape) => (shape.kind === 'text' ? [textOf(shape.runs)] : [`<${shape.kind}>`])),
@@ -287,7 +287,7 @@ describe('描画', () => {
       expect(full).toContain(text.replace(' ', '\u00a0'));
       expect(renderSvg(doc)).not.toContain(text.replace(' ', '\u00a0'));
     }
-    expect(svg.match(/data-file="[^"]*"/g)).toEqual(['data-file="docs/a.md"', 'data-file="docs/a.md"']);
+    expect(svg.match(/data-file="[^"]*"/g)).toEqual(['data-file="docs/a.csv"', 'data-file="docs/a.csv"']);
     expect(svg).toMatch(/font-weight="600"[^>]*>必ず</);
     expect(svg).toContain('>\u00a0\u00a0two<');
   });
@@ -304,7 +304,7 @@ describe('描画', () => {
   });
 
   it('資料は5件まで並べ、長いパスはファイル名を残す', () => {
-    const files = (count: number) => Array.from({ length: count }, (_, index) => `- [f${index}](f${index}.md)`).join('\n');
+    const files = (count: number) => Array.from({ length: count }, (_, index) => `- [f${index}](f${index}.py)`).join('\n');
     const references = (body: string, open = false) =>
       layoutSkill(skill(`## A\n\n${body}\n`), new Set(open ? ['a'] : [])).steps[0]!.shapes.flatMap((shape) =>
         shape.kind === 'file' ? [shape.label] : shape.kind === 'text' && textOf(shape.runs).endsWith('more') ? [textOf(shape.runs)] : [],
@@ -312,8 +312,8 @@ describe('描画', () => {
     expect(references(files(5))).toEqual(['f0', 'f1', 'f2', 'f3', 'f4']);
     expect(references(files(6))).toEqual(['f0', 'f1', 'f2', 'f3', '2 more']);
     expect(references(files(6), true)).toEqual(['f0', 'f1', 'f2', 'f3', 'f4', 'f5']);
-    const path = 'references/very/long/folder/name/policy.md';
-    expect(references(`[${path}](${path}) [規程](a.md) [同じ](./a.md)`)).toEqual(['…/policy.md', '規程']);
+    const path = 'references/very/long/folder/name/policy.pdf';
+    expect(references(`[${path}](${path}) [規程](a.pdf) [同じ](./a.pdf)`)).toEqual(['…/policy.pdf', '規程']);
   });
 
   it('注意事項は、小見出しを件数に数えず、項目のない小見出しで終わらせない', () => {
@@ -361,6 +361,127 @@ describe('描画', () => {
     const svg = renderSvg(parseSkill(source));
     expect(svg).toMatch(/^<svg [\s\S]*<\/svg>$/);
     expect(svg).not.toMatch(/NaN|Infinity|undefined/);
+  });
+});
+
+describe('参照しているMarkdownの資料', () => {
+  const body = '## A\n\n選ぶ。\n\n参照：\n\n- Python → [Python版](docs/py.md)\n- TypeScript -> [TS版](docs/ts.md)\n\n次の進み先：\n\n- [B](#b)\n\n## B\n\n[Python版](./docs/py.md)のとおりに書く。\n\n次の進み先：\n\n- [終了](#end)\n';
+  const sections = (count: number) => Array.from({ length: count }, (_, index) => `## 節${index + 1}\n`).join('\n');
+  const guides = new Map([
+    ['docs/py.md', parseGuide(`---\ndescription: Pythonでの書き方\n---\n\n# Pythonの手引き\n\n本文\n\n${sections(12)}`)],
+    ['docs/ts.md', undefined],
+  ]);
+
+  /** 図と同じように、隣り合う点の中点を通る曲線にしたときの、線の上の点。 */
+  const rounded = (points: { x: number; y: number }[]) => {
+    const middle = (a: { x: number; y: number }, b: { x: number; y: number }, t = 0.5) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    return points.slice(1).flatMap((point, index) => {
+      const next = points[index + 2];
+      const from = index ? middle(points[index]!, point) : points[0]!;
+      const to = next ? middle(point, next) : point;
+      return Array.from({ length: 21 }, (_, at) => (next ? middle(middle(from, point, at / 20), middle(point, to, at / 20), at / 20) : middle(from, to, at / 20)));
+    });
+  };
+
+  it('題名、概要、見出しを取り出す', () => {
+    expect(guides.get('docs/py.md')).toMatchObject({ title: 'Pythonの手引き', description: 'Pythonでの書き方' });
+    expect(parseGuide('# T\n\n> 最初の\n> 文章。\n\n## a\n\n```\n# b\n```\n\n### c\n\n# d\n')).toEqual({
+      title: 'T',
+      description: '最初の文章。',
+      sections: [
+        { title: 'a', start: { line: 5, character: 0 } },
+        { title: 'd', start: { line: 13, character: 0 } },
+      ],
+    });
+    // 冒頭が文章でなければ、概要は推測しない。H2がなければ、一番大きな見出しを使う。
+    expect(parseGuide('## a\n\n- x\n\n文章\n').description).toBeUndefined();
+    expect(parseGuide('次を確認する：\n\n- x\n').description).toBeUndefined();
+    expect(parseGuide('# T\n\n### a\n\n#### b\n').sections.map(({ title }) => title)).toEqual(['a']);
+    expect(parseGuide('')).toEqual({ title: undefined, description: undefined, sections: [] });
+  });
+
+  it('矢印の前の文章を、読む条件として扱い、進み先の線にはしない', () => {
+    const doc = skill(body);
+    expect(doc.steps[0]!.references.map(({ path, condition }) => [path, condition])).toEqual([
+      ['docs/py.md', 'Python'],
+      ['docs/ts.md', 'TypeScript'],
+    ]);
+    expect(doc.edges.map(({ from, to, label }) => [from, to, label])).toEqual([['a', 'b', ''], ['b', 'end', '']]);
+    expect(checkSkill(doc)).toEqual([]);
+    // 条件と資料は横に表示するため、カードの中では繰り返さない。
+    expect(plain(doc.steps[0]!.content)).toEqual(['選ぶ。']);
+  });
+
+  it('1行に並べた条件と資料も、組ごとに分けて読む', () => {
+    const [step] = skill('## A\n\nx → [X](x.md)、y → [Y](y.md)\n\n[規程](p.md)に合う → [A](#a)\n').steps;
+    expect(step!.references.map(({ path, condition }) => [path, condition])).toEqual([['x.md', 'x'], ['y.md', 'y'], ['p.md', undefined]]);
+    expect(edges('## A\n\n[規程](p.md)に合う → [A](#a)\n')).toEqual([['a', 'a', '規程に合う']]);
+  });
+
+  it('進み先に書いたファイルを、注意とカードの上で知らせる', () => {
+    const doc = skill('## A\n\n次の進み先：\n\n- Python → [手引き](docs/py.md)\n- それ以外 → [終了](#end)\n');
+    expect(checkSkill(doc)).toMatchObject([{ code: 'file-as-next', severity: 'info', range: { start: { line: 9 } } }]);
+    expect(layoutSkill(doc).steps[0]!.notice).toBe('A file is not a next step');
+  });
+
+  it('資料、条件、ステップ、線が互いに重ならない', () => {
+    const many = (name: string) => `参照：\n\n- ${name}の条件 → [x](docs/py.md)\n- とても長い条件を書いた場合でも読めるようにする必要がある → [y](docs/ts.md)\n`;
+    const step = (name: string, next: string) => `## ${name}\n\n${many(name)}\n次の進み先：\n\n${next}\n`;
+    const bodies = [
+      body,
+      // 横に3つ並ぶステップが、それぞれ資料を持つ。
+      [step('A', '- 1 → [B](#b)\n- 2 → [C](#c)\n- 3 → [D](#d)'), step('B', '- [E](#e)'), step('C', '- [E](#e)'), step('D', '- 戻る → [A](#a)\n- 進む → [E](#e)'), step('E', '- もう一度 → [E](#e)\n- 済んだ → [終了](#end)')].join('\n'),
+    ];
+    for (const text of bodies) {
+      for (const open of [new Set<string>(), 'all'] as const) {
+        const { width, height, steps, terminals, edges: paths, guides: nodes } = layoutSkill(skill(text), open, guides);
+        const labels = [...paths, ...nodes].flatMap(({ label }) => (label ? [label] : []));
+        const boxes = [...steps, ...terminals, ...nodes, ...labels];
+        boxes.forEach((a, index) => {
+          expect(a.x >= 0 && a.y >= 0 && a.x + a.width <= width && a.y + a.height <= height).toBe(true);
+          for (const b of boxes.slice(index + 1)) {
+            expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
+          }
+        });
+        // 角を丸めた後の、実際に描く線で確かめる。
+        const covers = ({ x, y, width: w, height: h }: { x: number; y: number; width: number; height: number }, point: { x: number; y: number }) =>
+          point.x > x && point.x < x + w && point.y > y && point.y < y + h;
+        for (const { points, label } of paths) {
+          for (const point of rounded(points)) expect([...nodes, ...labels].some((box) => box !== label && nodes.some((node) => node === box || node.label === box) && covers(box, point))).toBe(false);
+        }
+        for (const end of [paths.map(({ points }) => points[0]!), paths.map(({ points }) => points.at(-1)!)]) {
+          expect(new Set(end.map(({ x, y }) => `${Math.round(x)},${Math.round(y)}`)).size).toBe(end.length);
+        }
+      }
+    }
+  });
+
+  it('線は、資料のために広げた場所ではなく、カードの辺につなぐ', () => {
+    const { steps, edges: paths, guides: nodes } = layoutSkill(skill(body), 'all', guides);
+    expect(nodes[0]!.height).toBeGreaterThan(steps[0]!.height);
+    const [start, next] = paths;
+    expect(start!.points.at(-1)!.y).toBeCloseTo(steps[0]!.y);
+    expect(next!.points[0]!.y).toBeCloseTo(steps[0]!.y + steps[0]!.height);
+    expect(next!.points.at(-1)!.y).toBeCloseTo(steps[1]!.y);
+  });
+
+  it('閉じていても題名と概要を見せ、同じ資料は最初の1回だけ開く', () => {
+    const doc = skill(body);
+    const closed = renderSvg(doc, { guides });
+    for (const text of ['Pythonの手引き', 'Pythonでの書き方', 'py.md', '12 sections', 'Shown earlier', 'TS版', 'File not found', '>Python<', '>TypeScript<']) expect(closed).toContain(text);
+    expect(closed.match(/Pythonでの書き方/g)).toHaveLength(1);
+    expect(closed).not.toMatch(/節1<|data-/);
+    expect(renderSvg(doc, { guides, open: 'all' }).match(/節12</g)).toHaveLength(1);
+    // 読み込んでいない資料は、ないとは決めつけない。
+    expect(renderSvg(doc)).not.toContain('File not found');
+  });
+
+  it('プレビューでは、資料ごとに開閉でき、見出しの行を開ける', () => {
+    const svg = renderSvg(skill(body), { guides, interactive: true, open: new Set(['@a/docs/py.md']) });
+    expect(svg.match(/data-toggle="[^"]*"/g)).toEqual(['data-toggle="@a/docs/py.md"', 'data-toggle="@b/docs/py.md"']);
+    expect(svg.match(/data-repeated/g)).toHaveLength(1);
+    expect(svg).toContain('data-file="docs/py.md" data-line="8"');
+    expect(svg.match(/節12</g)).toHaveLength(1);
   });
 });
 

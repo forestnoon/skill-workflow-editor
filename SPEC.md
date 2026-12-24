@@ -167,6 +167,10 @@ These four H2 headings have a fixed role and are not steps.
 - Write paths relative to the folder that contains SKILL.md, such as `[examples/faq.md](examples/faq.md)`. A leading `./` makes no difference.
 - Use the path or a clear name as the link text, so that the text alone says which file to read.
 - Put `Read: ` before files to be read and `Run: ` before scripts to be run.
+- When the file to read depends on the situation, list the files under a `Read:` line as `- condition → [file](path)`. The diagram shows the condition on the dotted line to the file.
+- Do not list files under `Next:`. After reading a file, the flow comes back to the same step.
+- Markdown files (`.md`) appear as cards beside the step, with their title, summary, and H2 headings. Other files are listed by name inside the step's card.
+- The summary is the `description` in the file's own frontmatter, or its opening paragraph if there is none. An AI sees that `description` only after opening the file, so write when to read it as a condition in SKILL.md.
 - List files used by several steps, or by the whole skill, under `References`.
 - Keep references one level deep from SKILL.md. Do not make a reference file refer to further files.
 
@@ -187,6 +191,7 @@ These four H2 headings have a fixed role and are not steps.
 | Warning | The `name` in the frontmatter differs from the folder name (check command only) |
 | Info | The next step of a step is not decided |
 | Info | There are two or more next steps, but a condition is missing |
+| Info | A file is listed as a next step |
 
 Errors mean that the diagram cannot be drawn correctly or that the file does not work as a skill. Warnings suggest something to review. Info points out unfinished parts. Even with errors, the preview keeps showing whatever can be drawn.
 

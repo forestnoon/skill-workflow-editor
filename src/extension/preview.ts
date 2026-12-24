@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { checkSkill, parseSkill, renderSvg, type Problem, type Theme } from '../core';
+import { guideUri, readGuides } from './guides';
 import { bodyAttributes, displayLanguage, html, translate } from './l10n';
 import { editorColumn, openReference } from './open';
 
@@ -13,7 +14,7 @@ type WebviewMessage =
   | { type: 'connectInOrder' }
   | { type: 'export' }
   | { type: 'open'; ids: string[]; open: boolean }
-  | { type: 'openFile'; path: string }
+  | { type: 'openFile'; path: string; line?: number }
   | { type: 'png'; id: number; data?: ArrayBuffer; error?: string };
 
 interface PngRequest {
@@ -40,6 +41,10 @@ export class SkillPreview {
   private highlighted: string | undefined;
   /** 開いているカードと枠のID。 */
   private readonly opened = new Set<string>();
+  /** 図に表示している資料。ここにあるファイルが変わったら、図を描き直す。 */
+  private guideUris = new Set<string>();
+  /** 資料を読んでいる間に次の更新が始まったら、古いほうの結果を捨てる。 */
+  private version = 0;
   private nextRequestId = 0;
   private readonly pngRequests = new Map<number, PngRequest>();
 
@@ -63,7 +68,7 @@ export class SkillPreview {
       this.panel.webview.onDidReceiveMessage((message: WebviewMessage) => {
         if (message.type === 'ready') {
           this.ready = true;
-          this.update();
+          void this.update();
           this.sendPngRequests();
         } else if (message.type === 'reveal') {
           void this.revealLine(message.line);
@@ -75,9 +80,9 @@ export class SkillPreview {
           this.handlers.onExport();
         } else if (message.type === 'open') {
           for (const id of message.ids) message.open ? this.opened.add(id) : this.opened.delete(id);
-          this.update();
+          void this.update();
         } else if (message.type === 'openFile') {
-          void openReference(this.uri, message.path);
+          void openReference(this.uri, message.path, message.line);
         } else {
           this.receivePng(message.id, message.data, message.error);
         }
@@ -91,12 +96,20 @@ export class SkillPreview {
         if (event.document.uri.toString() === this.uri.toString()) {
           this.currentDocument = event.document;
           this.scheduleUpdate();
+        } else {
+          this.guideChanged(event.document.uri);
         }
       }),
-      vscode.window.onDidChangeActiveColorTheme(() => this.update()),
+      vscode.window.onDidChangeActiveColorTheme(() => void this.update()),
     );
+    if (this.uri.scheme !== 'untitled') {
+      const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.joinPath(this.uri, '..'), '**/*.{md,markdown}'));
+      const changed = (uri: vscode.Uri) => this.guideChanged(uri);
+      this.subscriptions.push(watcher, watcher.onDidCreate(changed), watcher.onDidChange(changed), watcher.onDidDelete(changed));
+    }
     this.panel.onDidDispose(() => {
       clearTimeout(this.timer);
+      this.version = Number.NaN;
       this.pngRequests.forEach((request) => request.reject(new Error(vscode.l10n.t('The preview was closed.'))));
       this.diagnostics.delete(this.uri);
       this.subscriptions.forEach((subscription) => subscription.dispose());
@@ -170,19 +183,27 @@ export class SkillPreview {
     else request?.reject(new Error(error ?? vscode.l10n.t('Could not convert the diagram to an image.')));
   }
 
-  private scheduleUpdate(): void {
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.update(), UPDATE_DELAY_MS);
+  private guideChanged(uri: vscode.Uri): void {
+    if (this.guideUris.has(uri.toString())) this.scheduleUpdate();
   }
 
-  private update(): void {
+  private scheduleUpdate(): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.update(), UPDATE_DELAY_MS);
+  }
+
+  private async update(): Promise<void> {
+    const version = ++this.version;
     const doc = parseSkill(this.currentDocument.getText());
     const problems = checkSkill(doc).map((problem) => ({ ...problem, message: translate(problem) }));
     this.diagnostics.set(this.uri, problems.map(toDiagnostic));
+    const guides = await readGuides(this.uri, doc);
+    if (version !== this.version) return;
+    this.guideUris = new Set([...guides.keys()].map((path) => guideUri(this.uri, path).toString()));
     void this.panel.webview.postMessage({
       type: 'update',
       step: this.highlighted,
-      svg: renderSvg(doc, { theme: currentTheme(), interactive: true, open: this.opened }),
+      svg: renderSvg(doc, { theme: currentTheme(), interactive: true, open: this.opened, guides }),
       problems: problems.map(({ code, severity, message, range }) => ({ code, severity, message, line: range.start.line })),
     });
   }

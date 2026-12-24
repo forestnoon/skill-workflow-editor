@@ -73,6 +73,12 @@ export function checkSkill(doc: SkillDocument): Problem[] {
     }
   }
 
+  for (const step of doc.steps) {
+    for (const { path, range } of step.references.filter(({ asNext }) => asNext)) {
+      info('file-as-next', ['"{0}" is a file, not a step. List files under "Read:" instead of "Next:".', path], range, step.id);
+    }
+  }
+
   if (doc.lineCount >= MAX_LINES) {
     warning('too-long', ['The file has {0} lines. Aim for fewer than {1} by moving details to reference files.', doc.lineCount, MAX_LINES], TOP);
   }
