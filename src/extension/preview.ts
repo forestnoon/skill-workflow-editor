@@ -11,6 +11,7 @@ type WebviewMessage =
   | { type: 'reveal'; line: number }
   | { type: 'selectStep'; id: string }
   | { type: 'connectInOrder' }
+  | { type: 'export' }
   | { type: 'open'; ids: string[]; open: boolean }
   | { type: 'openFile'; path: string }
   | { type: 'png'; id: number; data?: ArrayBuffer; error?: string };
@@ -26,6 +27,7 @@ export interface PreviewHandlers {
   onActive(): void;
   onSelectStep(id: string): void;
   onConnectInOrder(): void;
+  onExport(): void;
 }
 
 /** 1つのMarkdownファイルに対応するプレビュー。 */
@@ -69,6 +71,8 @@ export class SkillPreview {
           this.handlers.onSelectStep(message.id);
         } else if (message.type === 'connectInOrder') {
           this.handlers.onConnectInOrder();
+        } else if (message.type === 'export') {
+          this.handlers.onExport();
         } else if (message.type === 'open') {
           for (const id of message.ids) message.open ? this.opened.add(id) : this.opened.delete(id);
           this.update();
@@ -178,7 +182,7 @@ export class SkillPreview {
     void this.panel.webview.postMessage({
       type: 'update',
       step: this.highlighted,
-      svg: renderSvg(doc, { theme: currentTheme(), interactive: true, open: this.opened, language: displayLanguage() }),
+      svg: renderSvg(doc, { theme: currentTheme(), interactive: true, open: this.opened }),
       problems: problems.map(({ code, severity, message, range }) => ({ code, severity, message, line: range.start.line })),
     });
   }
@@ -237,7 +241,8 @@ function page(webview: vscode.Webview, media: vscode.Uri): string {
       <button data-zoom="0" id="zoom-level" title="${html('Reset zoom ({0})', `${modifier}+0`)}"></button>
       <button data-zoom="1" title="${html('Zoom in ({0})', `${modifier}++`)}" aria-label="${html('Zoom in')}">+</button>
     </div>
-    <button id="open-all" hidden></button>
+    <button id="open-all" class="secondary" hidden></button>
+    <button id="export" class="secondary">${html('Export')}</button>
   </header>
   <main id="diagram"></main>
   <script src="${file('preview.js')}"></script>

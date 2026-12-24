@@ -1,4 +1,4 @@
-import type { Labels } from './language';
+import { LABELS } from './language';
 import type { Box, Point } from './layout';
 import type { Block, Detail, FileReference, Run, Step } from './model';
 import { measure, wrapCode, wrapRuns } from './text';
@@ -36,8 +36,8 @@ export interface StepNode extends Box {
   open: boolean;
 }
 
-export function layoutCard(step: Step, open: boolean, noticeCode: string | undefined, labels: Labels): StepNode {
-  const notice = noticeCode && labels.notices[noticeCode];
+export function layoutCard(step: Step, open: boolean, noticeCode: string | undefined): StepNode {
+  const notice = noticeCode && LABELS.notices[noticeCode];
   const files = step.references.filter(({ path }, index, all) => all.findIndex((other) => other.path === path) === index);
   const expandable =
     JSON.stringify(step.content) !== JSON.stringify(step.summary) ||
@@ -45,7 +45,7 @@ export function layoutCard(step: Step, open: boolean, noticeCode: string | undef
     files.length > MAX_FILES;
   const opened = open && expandable;
   const width = opened ? WIDTH.open : WIDTH.closed;
-  const toggleWidth = TOGGLE_ICON_WIDTH + measure(opened ? labels.close : labels.open, FONT.body);
+  const toggleWidth = TOGGLE_ICON_WIDTH + measure(opened ? LABELS.close : LABELS.open, FONT.body);
   const card = new Painter(PAD_X, PAD_Y, width - PAD_X * 2);
 
   card.lines([{ text: step.title, bold: true }], { size: FONT.step, tone: 'text', reserve: expandable ? toggleWidth : 0 });
@@ -65,7 +65,7 @@ export function layoutCard(step: Step, open: boolean, noticeCode: string | undef
     card.y += GAP;
     const shown = opened || files.length <= MAX_FILES ? files : files.slice(0, MAX_FILES - 1);
     shown.forEach((file) => card.file(file));
-    if (shown.length < files.length) card.lines([{ text: labels.more(files.length - shown.length) }], { tone: 'muted' });
+    if (shown.length < files.length) card.lines([{ text: LABELS.more(files.length - shown.length) }], { tone: 'muted' });
   }
   if (notice) {
     card.y += GAP;

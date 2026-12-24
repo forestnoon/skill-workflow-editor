@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { createSkill } from './create';
-import { exportDiagram, type ExportFormat } from './export';
+import { exportDiagram } from './export';
 import { FORM_VIEW_ID, SkillFormView } from './form';
 import { tabUri } from './open';
 import { SkillPreview } from './preview';
@@ -26,6 +26,7 @@ export function activate(context: vscode.ExtensionContext): void {
       onActive: () => form.setTarget(document.uri),
       onSelectStep: (id) => void form.selectStep(document.uri, id),
       onConnectInOrder: () => form.connectInOrder(document.uri),
+      onExport: () => void exportDocument(preview.document),
     });
     previews.set(key, preview);
     preview.onDidDispose(() => previews.delete(key));
@@ -76,10 +77,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const zoom = (direction: 1 | -1 | 0) => () => [...previews.values()].find((preview) => preview.active)?.zoom(direction);
 
-  const exportAs = (format: ExportFormat) => async () => {
-    const document = await currentDocument();
-    if (document) await exportDiagram(document, format, () => openPreview(document));
-  };
+  const exportDocument = (document: vscode.TextDocument) => exportDiagram(document, () => openPreview(document));
 
   context.subscriptions.push(
     diagnostics,
@@ -102,8 +100,15 @@ export function activate(context: vscode.ExtensionContext): void {
       openPreview(document);
       await form.show();
     }),
-    vscode.commands.registerCommand('markdownSkillFramework.exportSvg', exportAs('svg')),
-    vscode.commands.registerCommand('markdownSkillFramework.exportPng', exportAs('png')),
+    vscode.commands.registerCommand('markdownSkillFramework.export', async () => {
+      const document = await currentDocument();
+      if (document) await exportDocument(document);
+    }),
+    // 別のMarkdownを開いていても、フォームに表示しているSkillを書き出す。
+    vscode.commands.registerCommand('markdownSkillFramework.exportFromForm', async () => {
+      const document = form.target ? await vscode.workspace.openTextDocument(form.target) : await currentDocument();
+      if (document) await exportDocument(document);
+    }),
     vscode.commands.registerCommand('markdownSkillFramework.zoomIn', zoom(1)),
     vscode.commands.registerCommand('markdownSkillFramework.zoomOut', zoom(-1)),
     vscode.commands.registerCommand('markdownSkillFramework.zoomReset', zoom(0)),

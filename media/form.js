@@ -291,7 +291,7 @@
         ...Object.keys(FIELDS)
           .filter((name) => !used.includes(name))
           .map((name) => h('option', { value: name, textContent: fieldLabel(name) })),
-        h('option', { value: OTHER, textContent: t('Other field…') }),
+        h('option', { value: OTHER, textContent: t('Other field') }),
       );
     });
     return h('div', { className: 'new-field' }, [picker, draft]);

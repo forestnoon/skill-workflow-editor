@@ -53,16 +53,16 @@
         "icon": "$(type-hierarchy-sub)"
       },
       {
-        "command": "markdownSkillFramework.exportSvg",
-        "title": "%exportSvg%",
-        "shortTitle": "%exportSvgShort%",
-        "category": "Skill"
+        "command": "markdownSkillFramework.export",
+        "title": "%export%",
+        "category": "Skill",
+        "icon": "$(export)"
       },
       {
-        "command": "markdownSkillFramework.exportPng",
-        "title": "%exportPng%",
-        "shortTitle": "%exportPngShort%",
-        "category": "Skill"
+        "command": "markdownSkillFramework.exportFromForm",
+        "title": "%export%",
+        "category": "Skill",
+        "icon": "$(export)"
       },
       {
         "command": "markdownSkillFramework.zoomIn",
@@ -137,12 +137,12 @@
           "when": "editorLangId == markdown || editorLangId == skill"
         },
         {
-          "command": "markdownSkillFramework.exportSvg",
+          "command": "markdownSkillFramework.export",
           "when": "editorLangId == markdown || editorLangId == skill || activeWebviewPanelId == 'markdownSkillFramework.preview'"
         },
         {
-          "command": "markdownSkillFramework.exportPng",
-          "when": "editorLangId == markdown || editorLangId == skill || activeWebviewPanelId == 'markdownSkillFramework.preview'"
+          "command": "markdownSkillFramework.exportFromForm",
+          "when": "false"
         },
         {
           "command": "markdownSkillFramework.zoomIn",
@@ -162,38 +162,21 @@
           "command": "markdownSkillFramework.showPreview",
           "when": "resourceFilename == SKILL.md",
           "group": "navigation"
-        },
-        {
-          "submenu": "markdownSkillFramework.export",
-          "when": "activeWebviewPanelId == 'markdownSkillFramework.preview'",
-          "group": "navigation"
-        }
-      ],
-      "markdownSkillFramework.export": [
-        {
-          "command": "markdownSkillFramework.exportSvg",
-          "group": "1@1"
-        },
-        {
-          "command": "markdownSkillFramework.exportPng",
-          "group": "1@2"
         }
       ],
       "view/title": [
         {
+          "command": "markdownSkillFramework.exportFromForm",
+          "when": "view == markdownSkillFramework.form",
+          "group": "navigation@1"
+        },
+        {
           "command": "markdownSkillFramework.createSkill",
           "when": "view == markdownSkillFramework.form",
-          "group": "navigation"
+          "group": "navigation@2"
         }
       ]
-    },
-    "submenus": [
-      {
-        "id": "markdownSkillFramework.export",
-        "label": "%export%",
-        "icon": "$(export)"
-      }
-    ]
+    }
   },
   "scripts": {
     "build": "node esbuild.mjs",

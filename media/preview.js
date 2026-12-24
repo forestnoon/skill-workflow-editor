@@ -174,6 +174,8 @@
     vscode.postMessage({ type: 'open', ids: toggles().map((toggle) => toggle.dataset.toggle), open: !toggles().every(isOpen) });
   });
 
+  document.getElementById('export').addEventListener('click', () => vscode.postMessage({ type: 'export' }));
+
   function highlight(step) {
     for (const card of diagram.querySelectorAll('.step')) {
       card.classList.toggle('selected', card.dataset.id === step);

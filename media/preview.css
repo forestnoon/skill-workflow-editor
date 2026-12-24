@@ -84,7 +84,7 @@ header {
   min-width: 48px;
 }
 
-#open-all {
+.secondary {
   flex: none;
   padding: 4px 10px;
   border: 1px solid var(--vscode-button-border, transparent);
@@ -95,11 +95,11 @@ header {
   cursor: pointer;
 }
 
-#open-all:hover {
+.secondary:hover {
   background: var(--vscode-button-secondaryHoverBackground);
 }
 
-#open-all[hidden] {
+.secondary[hidden] {
   display: none;
 }
 

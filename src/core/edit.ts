@@ -1,7 +1,7 @@
 import GithubSlugger from 'github-slugger';
 import { isMap, parseDocument, stringify } from 'yaml';
 import { encodeValue, fieldBlock, findPair, type FieldBlock } from './fields';
-import { LABELS, WORDINGS, languageOf, type Language } from './language';
+import { WORDINGS, languageOf, type Language } from './language';
 import { format, type Message } from './message';
 import { END_ID, RESERVED_HEADINGS, type ReservedName, type SkillDocument } from './model';
 import { analyzeSkill, conditionOf, decode, inlineText, normalizePath, walk, type Analysis, type Section } from './parse';
@@ -531,7 +531,7 @@ function findStep({ sections }: Analysis, id: string): Section {
 }
 
 function titleOf({ doc }: Analysis, id: string): string {
-  return id === END_ID ? LABELS[doc.language].end : (doc.steps.find((step) => step.id === id)?.title ?? id);
+  return id === END_ID ? WORDINGS[doc.language].end : (doc.steps.find((step) => step.id === id)?.title ?? id);
 }
 
 function findConnector(source: string, analysis: Analysis, from: string, index: number) {

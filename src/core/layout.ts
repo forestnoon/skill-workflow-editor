@@ -1,7 +1,7 @@
 import dagre from '@dagrejs/dagre';
 import { FONT, LINE_HEIGHT, layoutCard, type StepNode } from './card';
 import { checkSkill } from './check';
-import { LABELS, type Labels, type Language } from './language';
+import { LABELS } from './language';
 import { END_ID, type ReservedItem, type ReservedName, type SkillDocument } from './model';
 import { orderByDocument } from './order';
 import { measure, wrap } from './text';
@@ -78,12 +78,13 @@ export interface Layout {
 
 const MAX_LABEL_WIDTH = 150;
 
-/** 開いているカードと枠のID。予約見出しの枠は、ステップのIDと重ならないよう「#」を付けて表す。 */
-export type OpenIds = ReadonlySet<string>;
+/** 開いているカードと枠のID。予約見出しの枠は、ステップのIDと重ならないよう「#」を付けて表す。「all」なら、すべて開く。 */
+export type OpenIds = ReadonlySet<string> | 'all';
 
-export function layoutSkill(doc: SkillDocument, opened: OpenIds = new Set(), language: Language = doc.language): Layout {
-  const labels = LABELS[language];
-  const flow = layoutFlow(doc, opened, labels);
+const isOpen = (opened: OpenIds, id: string) => opened === 'all' || opened.has(id);
+
+export function layoutSkill(doc: SkillDocument, opened: OpenIds = new Set()): Layout {
+  const flow = layoutFlow(doc, opened);
   const inner = Math.max(MIN_WIDTH, flow.width);
   const panels: Panel[] = [];
   let y = MARGIN;
@@ -95,7 +96,7 @@ export function layoutSkill(doc: SkillDocument, opened: OpenIds = new Set(), lan
     y += lines.length * FONT.title * LINE_HEIGHT + 12;
   }
 
-  const summary = layoutSummary(doc, y, inner, labels);
+  const summary = layoutSummary(doc, y, inner);
   if (summary) y += summary.height + PANEL.gap;
 
   const addPanel = (name: ReservedName) => {
@@ -103,11 +104,11 @@ export function layoutSkill(doc: SkillDocument, opened: OpenIds = new Set(), lan
     if (!items.length) return;
     const id = `#${name}`;
     const expandable = items.filter((item) => item.kind !== 'heading').length > MAX_PANEL_ITEMS;
-    const open = expandable && opened.has(id);
-    const lines = panelLines(items, inner - PANEL.padX * 2, open, labels);
+    const open = expandable && isOpen(opened, id);
+    const lines = panelLines(items, inner - PANEL.padX * 2, open);
     const height = PANEL.padY * 2 + (lines.length + 1) * FONT.panel * LINE_HEIGHT + 4;
     const toggle = expandable ? { x: MARGIN + inner - PANEL.padX - 4, y: y + PANEL.padY + (FONT.panel * LINE_HEIGHT) / 2 } : undefined;
-    panels.push({ x: MARGIN, y, width: inner, height, id, heading: labels.panels[name], lines, toggle, open });
+    panels.push({ x: MARGIN, y, width: inner, height, id, heading: LABELS.panels[name], lines, toggle, open });
     y += height + PANEL.gap;
   };
 
@@ -143,7 +144,8 @@ export function layoutSkill(doc: SkillDocument, opened: OpenIds = new Set(), lan
 }
 
 /** 導入するかどうかの判断材料になるため、長い説明も省かない。 */
-function layoutSummary({ frontmatter }: SkillDocument, y: number, width: number, { basics, fields: names }: Labels): Summary | undefined {
+function layoutSummary({ frontmatter }: SkillDocument, y: number, width: number): Summary | undefined {
+  const { basics, fields: names } = LABELS;
   const fields = (frontmatter?.fields ?? []).filter(({ value }) => value);
   if (!fields.length) return undefined;
   const line = FONT.panel * LINE_HEIGHT;
@@ -169,7 +171,7 @@ interface Flow {
   edges: EdgePath[];
 }
 
-function layoutFlow(doc: SkillDocument, opened: OpenIds, labels: Labels): Flow {
+function layoutFlow(doc: SkillDocument, opened: OpenIds): Flow {
   const first = doc.steps[0];
   if (!first) return { width: 0, height: 0, steps: [], terminals: [], edges: [] };
 
@@ -185,18 +187,18 @@ function layoutFlow(doc: SkillDocument, opened: OpenIds, labels: Labels): Flow {
   };
 
   // 登録順が配置の基準になるため、開始、ステップ、終了の順に加える。
-  addTerminal(START_ID, labels.start);
+  addTerminal(START_ID, LABELS.start);
   const notices = new Map<string, string>();
   for (const { code, step } of checkSkill(doc)) {
-    if (step && labels.notices[code] && !notices.has(step)) notices.set(step, code);
+    if (step && LABELS.notices[code] && !notices.has(step)) notices.set(step, code);
   }
   const steps = new Map<string, StepNode>();
   for (const step of doc.steps) {
-    const node = layoutCard(step, opened.has(step.id), notices.get(step.id), labels);
+    const node = layoutCard(step, isOpen(opened, step.id), notices.get(step.id));
     steps.set(step.id, node);
     graph.setNode(step.id, { width: node.width, height: node.height });
   }
-  if (doc.edges.some((edge) => edge.to === END_ID)) addTerminal(END_ID, labels.end);
+  if (doc.edges.some((edge) => edge.to === END_ID)) addTerminal(END_ID, LABELS.end);
 
   const order = new Map(doc.steps.map((step, index) => [step.id, index]));
   const edges = [{ from: START_ID, to: first.id, label: '' }, ...doc.edges].map((edge, index) => {
@@ -302,7 +304,7 @@ function loopPoints(node: Box, x: number): Point[] {
 }
 
 /** 小見出しは件数に数えない。途中で省くときは、項目のない小見出しを最後に残さない。 */
-function panelLines(items: ReservedItem[], width: number, open: boolean, labels: Labels): PanelLine[] {
+function panelLines(items: ReservedItem[], width: number, open: boolean): PanelLine[] {
   const entries = items.filter((item) => item.kind !== 'heading');
   const omitted = !open && entries.length > MAX_PANEL_ITEMS ? entries.length - (MAX_PANEL_ITEMS - 1) : 0;
   const shown = omitted ? items.slice(0, items.indexOf(entries[MAX_PANEL_ITEMS - 2]!) + 1) : items;
@@ -315,7 +317,7 @@ function panelLines(items: ReservedItem[], width: number, open: boolean, labels:
       indent: FONT.panel,
     }));
   });
-  if (omitted) lines.push({ text: labels.more(omitted), heading: false, indent: 0 });
+  if (omitted) lines.push({ text: LABELS.more(omitted), heading: false, indent: 0 });
   return lines;
 }
 

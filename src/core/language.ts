@@ -17,7 +17,7 @@ export function languageOf(root: Root, fallback: Language = 'en'): Language {
   return japanese && japanese >= latin * 0.1 ? 'ja' : 'en';
 }
 
-/** 図の中の文言。VS Codeがない環境でも図を作れるよう、翻訳をここに持つ。 */
+/** 図の中の文言。予約見出しなど、Markdownに書く言葉と揃うよう、本文の言語にかかわらず英語にする。 */
 export interface Labels {
   basics: string;
   panels: Record<ReservedName, string>;
@@ -35,61 +35,36 @@ export interface Labels {
   toggle(name: string, open: boolean): string;
 }
 
-export const LABELS: Record<Language, Labels> = {
-  en: {
-    basics: 'Basics',
-    panels: { overview: 'Prerequisites', notes: 'Notes', examples: 'Examples', references: 'References' },
-    fields: {
-      name: 'Name',
-      description: 'Description',
-      license: 'License',
-      compatibility: 'Compatibility',
-      metadata: 'Metadata',
-      'allowed-tools': 'Pre-approved tools',
-    },
-    notices: {
-      'unreachable-step': 'Not reachable from the start',
-      'undecided-step': 'Next step not decided',
-      'missing-condition': 'Missing condition',
-    },
-    start: 'Start',
-    end: 'End',
-    open: 'Details',
-    close: 'Close',
-    more: (count) => `${count} more`,
-    diagramOf: (name) => `Workflow diagram of ${name}`,
-    openFile: (path) => `Open ${path}`,
-    toggle: (name, open) => `${open ? 'Hide' : 'Show'} details of "${name}"`,
+export const LABELS: Labels = {
+  basics: 'Basics',
+  panels: { overview: 'Prerequisites', notes: 'Notes', examples: 'Examples', references: 'References' },
+  fields: {
+    name: 'Name',
+    description: 'Description',
+    license: 'License',
+    compatibility: 'Compatibility',
+    metadata: 'Metadata',
+    'allowed-tools': 'Pre-approved tools',
   },
-  ja: {
-    basics: '基本情報',
-    panels: { overview: '前提条件', notes: '注意事項', examples: '例', references: '参照資料' },
-    fields: {
-      name: '名前',
-      description: '説明',
-      license: 'ライセンス',
-      compatibility: '動作環境',
-      metadata: '付加情報',
-      'allowed-tools': '確認なしで使えるツール',
-    },
-    notices: {
-      'unreachable-step': '開始地点からたどり着けません',
-      'undecided-step': '進み先が未定です',
-      'missing-condition': '条件が書かれていません',
-    },
-    start: '開始',
-    end: '終了',
-    open: '詳細',
-    close: '閉じる',
-    more: (count) => `ほか${count}件`,
-    diagramOf: (name) => `${name}のワークフロー図`,
-    openFile: (path) => `${path}を開く`,
-    toggle: (name, open) => `「${name}」の${open ? '詳細を閉じる' : '詳細を見る'}`,
+  notices: {
+    'unreachable-step': 'Not reachable from the start',
+    'undecided-step': 'Next step not decided',
+    'missing-condition': 'Missing condition',
   },
+  start: 'Start',
+  end: 'End',
+  open: 'Details',
+  close: 'Close',
+  more: (count) => `${count} more`,
+  diagramOf: (name) => `Workflow diagram of ${name}`,
+  openFile: (path) => `Open ${path}`,
+  toggle: (name, open) => `${open ? 'Hide' : 'Show'} details of "${name}"`,
 };
 
 /** SKILL.mdに書き加える文言。 */
 export interface Wording {
+  /** 終了へのリンクの文言。 */
+  end: string;
   /** 進み先のリストの前に置く1行。次にどこへ進むかを見つけやすくし、内容の箇条書きとも区切る。 */
   lead: string;
   /** 資料へのリンクの前に置く言葉。 */
@@ -99,6 +74,6 @@ export interface Wording {
 }
 
 export const WORDINGS: Record<Language, Wording> = {
-  en: { lead: 'Next:', read: 'Read: ', run: 'Run: ', newStep: (count) => (count > 1 ? `New step ${count}` : 'New step') },
-  ja: { lead: '次の進み先：', read: '参照：', run: '実行：', newStep: (count) => `新しいステップ${count > 1 ? count : ''}` },
+  en: { end: 'End', lead: 'Next:', read: 'Read: ', run: 'Run: ', newStep: (count) => (count > 1 ? `New step ${count}` : 'New step') },
+  ja: { end: '終了', lead: '次の進み先：', read: '参照：', run: '実行：', newStep: (count) => `新しいステップ${count > 1 ? count : ''}` },
 };

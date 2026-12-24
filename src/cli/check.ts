@@ -27,7 +27,7 @@ function main(): number {
 
   const source = readFileSync(file, 'utf8');
   const doc = parseSkill(source);
-  const titles = new Map([...doc.steps.map((step) => [step.id, step.title] as const), [END_ID, LABELS[doc.language].end] as const]);
+  const titles = new Map([...doc.steps.map((step) => [step.id, step.title] as const), [END_ID, LABELS.end] as const]);
 
   console.log(`Flow (steps: ${doc.steps.length})`);
   doc.steps.forEach((step, index) => {

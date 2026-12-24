@@ -248,7 +248,7 @@ describe('描画', () => {
 
   it('つながりが足りないステップを、カードの上でも知らせる', () => {
     const { steps } = layoutSkill(skill('## A\n[B](#b) [x](#end)\n\n## B\n\n## C\n[終了](#end)\n'));
-    expect(steps.map((node) => node.notice)).toEqual(['条件が書かれていません', '進み先が未定です', '開始地点からたどり着けません']);
+    expect(steps.map((node) => node.notice)).toEqual(['Missing condition', 'Next step not decided', 'Not reachable from the start']);
   });
 
   it('閉じたカードには最初の段落とH3の名前を、開いたカードにはすべてを表示する', () => {
@@ -265,9 +265,17 @@ describe('描画', () => {
     // 隠れているものがないカードには、開閉ボタンを置かない。
     const svg = renderSvg(doc, { interactive: true, open: new Set(['a', 'b']) });
     expect(svg.match(/data-toggle="[^"]*"/g)).toEqual(['data-toggle="a"']);
-    expect(svg).toContain('>閉じる<');
-    expect(renderSvg(doc, { interactive: true })).toContain('>詳細<');
-    expect(renderSvg(doc)).not.toContain('>詳細<');
+    expect(svg).toContain('>Close<');
+    expect(renderSvg(doc, { interactive: true })).toContain('>Details<');
+    expect(renderSvg(doc)).not.toContain('>Details<');
+    // 書き出した図では、省いたカードに印を付け、すべて開いたときは省かない。
+    expect(renderSvg(doc).match(/>…</g)).toHaveLength(1);
+    const full = renderSvg(doc, { open: 'all' });
+    expect(full).not.toMatch(/>…<|data-/);
+    for (const text of ['補足', 'run one']) {
+      expect(full).toContain(text.replace(' ', '\u00a0'));
+      expect(renderSvg(doc)).not.toContain(text.replace(' ', '\u00a0'));
+    }
     expect(svg.match(/data-file="[^"]*"/g)).toEqual(['data-file="docs/a.md"', 'data-file="docs/a.md"']);
     expect(svg).toMatch(/font-weight="600"[^>]*>必ず</);
     expect(svg).toContain('>\u00a0\u00a0two<');
@@ -322,14 +330,10 @@ describe('描画', () => {
     expect(summary('name: [').summary).toBeUndefined();
   });
 
-  it('図の文言は本文の言語に合わせ、指定があればそれに従う', () => {
-    const english = parseSkill('---\nname: release\ndescription: Release it\n---\n\n# Release\n\n## Build\n\nRun `npm test`.\n\nNext:\n\n- [End](#end)\n');
-    expect(renderSvg(english)).not.toMatch(/[\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Han}]/u);
-    expect(renderSvg(english)).toContain('>Start<');
-    expect(renderSvg(english, { language: 'ja' })).toContain('>開始<');
-    const japanese = skill('# 公開\n\n## 作る\n\n`npm run build -- --minify --sourcemap`を実行する。\n\n- [終了](#end)\n');
-    expect(renderSvg(japanese)).toContain('>開始<');
-    expect(renderSvg(japanese, { language: 'en' })).toContain('>End<');
+  it('図の文言は、本文が日本語でも英語にする', () => {
+    const svg = renderSvg(skill('# 公開\n\n## 作る\n\n実行する。\n\n- [終了](#end)\n'));
+    for (const label of ['Basics', 'Name', 'Start', 'End']) expect(svg).toContain(`>${label}<`);
+    expect(svg).not.toContain('>終了<');
   });
 
   it('自分自身へ戻る線は、カードの右辺から出て右辺へ戻る', () => {

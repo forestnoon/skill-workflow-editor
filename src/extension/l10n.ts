@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { Language, Message } from '../core';
 
-/** VS Codeの表示言語。図の中の文言を選ぶために使う。 */
+/** VS Codeの表示言語。日本語以外は、すべて英語として扱う。 */
 export function displayLanguage(): Language {
   return vscode.env.language.startsWith('ja') ? 'ja' : 'en';
 }

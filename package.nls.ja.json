@@ -1,14 +1,3 @@
 {
-  "description": "SKILL.mdをフォームで組み立て、ワークフロー図として表示・書き出しする",
-  "editor": "Skillエディター",
-  "createSkill": "新しいSkillを作成",
-  "showPreview": "ワークフロー図のプレビューを開く",
-  "exportSvg": "ワークフロー図をSVGで書き出す",
-  "exportSvgShort": "SVGで書き出す",
-  "exportPng": "ワークフロー図をPNGで書き出す",
-  "exportPngShort": "PNGで書き出す",
-  "zoomIn": "ワークフロー図を拡大する",
-  "zoomOut": "ワークフロー図を縮小する",
-  "zoomReset": "ワークフロー図を元の大きさに戻す",
-  "export": "ワークフロー図を書き出す"
+  "description": "SKILL.mdをフォームで組み立て、ワークフロー図として表示・書き出しする"
 }

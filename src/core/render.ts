@@ -1,5 +1,5 @@
 import { FILE_INDENT, FONT, LINE_HEIGHT, type Shape, type StepNode } from './card';
-import { LABELS, type Labels, type Language } from './language';
+import { LABELS } from './language';
 import { PANEL, layoutSkill, type Box, type EdgePath, type OpenIds, type Point } from './layout';
 import type { Run, SkillDocument } from './model';
 import { measure } from './text';
@@ -10,10 +10,8 @@ export interface RenderOptions {
   theme?: Theme;
   /** プレビュー用に、カードを選択できるようにし、開閉のボタンを付ける。 */
   interactive?: boolean;
-  /** 中身をすべて見せるカードと枠のID。指定しなければ、すべて閉じて描く。 */
+  /** 中身をすべて見せるカードと枠のID。「all」ならすべて開き、指定しなければすべて閉じて描く。 */
   open?: OpenIds;
-  /** 図の中の文言の言語。指定しなければ、Skillの本文に合わせる。 */
-  language?: Language;
 }
 
 const PALETTES = {
@@ -65,14 +63,13 @@ const FONT_FAMILY = "'Segoe UI', 'Yu Gothic UI', 'Hiragino Sans', 'Noto Sans JP'
  * スタイルシート、スクリプト、外部リソースは使わない。
  */
 export function renderSvg(doc: SkillDocument, options: RenderOptions = {}): string {
-  const { theme = 'light', interactive = false, open, language = doc.language } = options;
+  const { theme = 'light', interactive = false, open } = options;
   const colors = PALETTES[theme];
-  const layout = layoutSkill(doc, open, language);
-  const labels = LABELS[language];
+  const layout = layoutSkill(doc, open);
   const name = doc.title || 'Skill';
 
   const parts = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${layout.width}" height="${layout.height}" viewBox="0 0 ${layout.width} ${layout.height}" font-family="${FONT_FAMILY}" ${interactive ? 'role="group"' : 'role="img"'} aria-label="${escape(labels.diagramOf(name))}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${layout.width}" height="${layout.height}" viewBox="0 0 ${layout.width} ${layout.height}" font-family="${FONT_FAMILY}" ${interactive ? 'role="group"' : 'role="img"'} aria-label="${escape(LABELS.diagramOf(name))}">`,
     `<defs>${arrow('arrow', colors.line)}${arrow('arrow-back', colors.back)}</defs>`,
     `<rect width="${layout.width}" height="${layout.height}" fill="${colors.background}"/>`,
   ];
@@ -122,7 +119,7 @@ export function renderSvg(doc: SkillDocument, options: RenderOptions = {}): stri
     );
   }
 
-  for (const node of layout.steps) parts.push(...stepCard(node, colors, interactive, labels));
+  for (const node of layout.steps) parts.push(...stepCard(node, colors, interactive));
 
   // 線が重なっても条件を読めるよう、ラベルは最後に描く。
   for (const { label, back } of layout.edges) {
@@ -135,7 +132,7 @@ export function renderSvg(doc: SkillDocument, options: RenderOptions = {}): stri
 
   if (interactive) {
     for (const { id, heading, toggle, open } of layout.panels) {
-      if (toggle) parts.push(toggleButton(toggle, id, heading, open, colors, labels));
+      if (toggle) parts.push(toggleButton(toggle, id, heading, open, colors));
     }
   }
 
@@ -143,7 +140,7 @@ export function renderSvg(doc: SkillDocument, options: RenderOptions = {}): stri
   return parts.join('\n');
 }
 
-function stepCard(node: StepNode, colors: Palette, interactive: boolean, labels: Labels): string[] {
+function stepCard(node: StepNode, colors: Palette, interactive: boolean): string[] {
   const parts = [rect(node, 6, colors.card, node.notice ? colors.notice : colors.cardBorder)];
   /** カードを選ぶ操作と混ざらないよう、カードの外に重ねる。 */
   const controls: string[] = [];
@@ -153,13 +150,15 @@ function stepCard(node: StepNode, colors: Palette, interactive: boolean, labels:
     if (placed.kind === 'text') parts.push(richText(placed, colors, interactive));
     else if (placed.kind === 'code') parts.push(rect(placed, 4, colors.code));
     else if (placed.kind === 'detail') parts.push(rect(placed, 4, colors.detail, colors.detailBorder));
-    else (interactive ? controls : parts).push(fileLink(placed, colors, interactive, labels));
+    else (interactive ? controls : parts).push(fileLink(placed, colors, interactive));
   }
 
   const { id, title } = node.step;
   if (node.toggle) {
     const center = { x: node.x + node.toggle.x, y: node.y + node.toggle.y };
-    if (interactive) controls.push(toggleButton(center, id, title, node.open, colors, labels));
+    if (interactive) controls.push(toggleButton(center, id, title, node.open, colors));
+    // 画像だけを見る人にも、書かれていることがほかにもあると分かるようにする。
+    else if (!node.open) parts.push(text(['…'], center.x, center.y - (FONT.body * LINE_HEIGHT) / 2, FONT.body, colors.muted, { bold: true, center: true }));
   }
   const attributes = interactive
     ? ` class="step" data-id="${escape(id)}" role="button" tabindex="0" aria-label="${escape(title)}"`
@@ -189,21 +188,21 @@ function spaces({ text, code }: Run): string {
   return code ? text.replace(/ /g, '\u00a0') : text;
 }
 
-function fileLink({ x, y, width, height, label, path }: Shape & { kind: 'file' }, colors: Palette, interactive: boolean, labels: Labels): string {
+function fileLink({ x, y, width, height, label, path }: Shape & { kind: 'file' }, colors: Palette, interactive: boolean): string {
   const content =
     `<path d="M${num(x)} ${num(y + 3)}h6l3 3v8h-9z" fill="none" stroke="${colors.link}" stroke-linejoin="round"/>` +
     text([label], x + FILE_INDENT, y, FONT.body, colors.link);
   if (!interactive) return content;
   return (
-    `<g class="file" data-file="${escape(path)}" role="link" tabindex="0" aria-label="${escape(labels.openFile(path))}">` +
+    `<g class="file" data-file="${escape(path)}" role="link" tabindex="0" aria-label="${escape(LABELS.openFile(path))}">` +
     `<title>${escape(path)}</title>${rect({ x, y, width, height }, 2, 'transparent')}${content}</g>`
   );
 }
 
 /** 閉じているときは右向き、開いているときは下向きの印にする。 */
-function toggleButton({ x, y }: Point, id: string, name: string, open: boolean, colors: Palette, labels: Labels): string {
-  const label = labels.toggle(name, open);
-  const caption = open ? labels.close : labels.open;
+function toggleButton({ x, y }: Point, id: string, name: string, open: boolean, colors: Palette): string {
+  const label = LABELS.toggle(name, open);
+  const caption = open ? LABELS.close : LABELS.open;
   const width = measure(caption, FONT.body);
   const arrow = open ? 'm-4 -2l4 4l4 -4' : 'm-2 -4l4 4l-4 4';
   return (
