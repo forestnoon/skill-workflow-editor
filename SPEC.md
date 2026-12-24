@@ -1,4 +1,4 @@
-# Skill Workflow Editor notation v0.1 (draft)
+# Skill Workflow Editor notation v0.2 (draft)
 
 [日本語](SPEC.ja.md)
 
@@ -195,7 +195,7 @@ These four H2 headings have a fixed role and are not steps.
 
 Errors mean that the diagram cannot be drawn correctly or that the file does not work as a skill. Warnings suggest something to review. Info points out unfinished parts. Even with errors, the preview keeps showing whatever can be drawn.
 
-## Not covered in v0.1
+## Not covered in v0.2
 
 - Steps that run in parallel
 - Who performs each step (AI, a person, or a script), and marks for operations that cannot be undone
