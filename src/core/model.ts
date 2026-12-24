@@ -1,3 +1,5 @@
+import type { Field } from './fields';
+
 /** 行・文字ともに0始まり。 */
 export interface Position {
   line: number;
@@ -88,6 +90,8 @@ export interface BrokenLink {
 export interface Frontmatter {
   name?: string;
   description?: string;
+  /** nameとdescriptionも含む、書かれた順のすべての項目。 */
+  fields: Field[];
   error?: string;
   range: Range;
 }

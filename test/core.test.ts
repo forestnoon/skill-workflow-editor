@@ -308,6 +308,20 @@ describe('描画', () => {
     expect(layoutSkill(doc, new Set(['#notes'])).panels[0]!.lines).toHaveLength(7);
   });
 
+  it('frontmatterの項目を、先頭の枠に省かず並べる', () => {
+    const summary = (matter: string) => layoutSkill(parseSkill(`---\n${matter}\n---\n\n# T\n\n## Overview\n\n- x\n\n## A\n`));
+    const description = '申請書を確認し、承認を得てから登録する。'.repeat(20);
+    const { summary: box, panels, steps } = summary(`name: a\ndescription: ${description}\nmetadata:\n  author: x\n  team: y\nmodel: opus\nlicense:`);
+    expect(box!.rows.map(({ label }) => label.join(''))).toEqual(['名前', '説明', '付加情報', 'model']);
+    expect(box!.rows[1]!.value.join('')).toBe(description);
+    expect(box!.rows[2]!.value).toEqual(['author: x', 'team: y']);
+    for (const line of box!.rows[1]!.value) expect(box!.valueX + measure(line, 12)).toBeLessThanOrEqual(box!.x + box!.width);
+    expect(box!.y + box!.height).toBeLessThan(panels[0]!.y);
+    expect(panels[0]!.y + panels[0]!.height).toBeLessThan(steps[0]!.y);
+    expect(layoutSkill(parseSkill('# T\n\n## A\n')).summary).toBeUndefined();
+    expect(summary('name: [').summary).toBeUndefined();
+  });
+
   it('自分自身へ戻る線は、カードの右辺から出て右辺へ戻る', () => {
     const { steps, edges: paths } = layoutSkill(skill('## A\n[もう一度](#a)\n[終了](#end)\n'));
     const card = steps[0]!;

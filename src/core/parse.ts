@@ -6,6 +6,7 @@ import { toString } from 'mdast-util-to-string';
 import { frontmatter } from 'micromark-extension-frontmatter';
 import { parse as parseYaml } from 'yaml';
 import { stepContent } from './content';
+import { fieldBlock, readFields } from './fields';
 import {
   END_ID,
   END_TITLE,
@@ -62,7 +63,7 @@ export function analyzeSkill(source: string): Analysis {
 
   const { anchors, definitions } = collectTargets(root);
   const { titleNode, sections } = splitSections(root);
-  const matter = readFrontmatter(root);
+  const matter = readFrontmatter(source, root);
 
   const steps: Step[] = [];
   const reserved: ReservedSection[] = [];
@@ -180,7 +181,7 @@ function splitSections(root: Root) {
   return { titleNode, sections };
 }
 
-function readFrontmatter(root: Root): Frontmatter | undefined {
+function readFrontmatter(source: string, root: Root): Frontmatter | undefined {
   const node = root.children[0];
   if (node?.type !== 'yaml') return undefined;
   const range = rangeOf(node);
@@ -190,9 +191,9 @@ function readFrontmatter(root: Root): Frontmatter | undefined {
       const value = (data as Record<string, unknown> | null)?.[key];
       return typeof value === 'string' && value.trim() ? value.trim() : undefined;
     };
-    return { name: field('name'), description: field('description'), range };
+    return { name: field('name'), description: field('description'), fields: readFields(fieldBlock(source, root)), range };
   } catch (error) {
-    return { error: error instanceof Error ? error.message.split('\n')[0] : String(error), range };
+    return { fields: [], error: error instanceof Error ? error.message.split('\n')[0] : String(error), range };
   }
 }
 

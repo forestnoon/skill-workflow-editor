@@ -52,10 +52,19 @@ export interface Panel extends Box {
   open: boolean;
 }
 
+/** frontmatterの項目を、名前と値の2列で並べた枠。 */
+export interface Summary extends Box {
+  heading: string;
+  rows: { y: number; label: string[]; value: string[] }[];
+  /** 値の列の左端。 */
+  valueX: number;
+}
+
 export interface Layout {
   width: number;
   height: number;
   title: (Point & { lines: string[] }) | undefined;
+  summary: Summary | undefined;
   steps: StepNode[];
   terminals: TerminalNode[];
   edges: EdgePath[];
@@ -68,6 +77,17 @@ const PANEL_HEADINGS: Record<ReservedName, string> = {
   examples: '例',
   references: '参照資料',
 };
+
+/** フォームの項目名と揃える。ここにない項目は、書かれた名前のまま表示する。 */
+const FIELD_LABELS = new Map([
+  ['name', '名前'],
+  ['description', '説明'],
+  ['license', 'ライセンス'],
+  ['compatibility', '動作環境'],
+  ['metadata', '付加情報'],
+  ['allowed-tools', '確認なしで使えるツール'],
+]);
+const MAX_LABEL_WIDTH = 150;
 
 const NOTICES: Record<string, string> = {
   'unreachable-step': 'どこからもたどり着けません',
@@ -91,6 +111,9 @@ export function layoutSkill(doc: SkillDocument, opened: OpenIds = new Set()): La
     y += lines.length * FONT.title * LINE_HEIGHT + 12;
   }
 
+  const summary = layoutSummary(doc, y, inner);
+  if (summary) y += summary.height + PANEL.gap;
+
   const addPanel = (name: ReservedName) => {
     const items = doc.reserved.filter((section) => section.name === name).flatMap((section) => section.items);
     if (!items.length) return;
@@ -106,7 +129,7 @@ export function layoutSkill(doc: SkillDocument, opened: OpenIds = new Set()): La
 
   addPanel('overview');
   if (doc.steps.length) {
-    y += panels.length ? SECTION_GAP - PANEL.gap : 0;
+    y += summary || panels.length ? SECTION_GAP - PANEL.gap : 0;
     const dx = MARGIN + (inner - flow.width) / 2;
     translate(flow, dx, y);
     y += flow.height + SECTION_GAP;
@@ -117,6 +140,7 @@ export function layoutSkill(doc: SkillDocument, opened: OpenIds = new Set()): La
 
   const bottom = Math.max(
     title ? title.y + title.lines.length * FONT.title * LINE_HEIGHT : 0,
+    summary ? summary.y + summary.height : 0,
     ...panels.map((panel) => panel.y + panel.height),
     ...flow.terminals.map((node) => node.y + node.height),
     ...flow.steps.map((node) => node.y + node.height),
@@ -126,11 +150,31 @@ export function layoutSkill(doc: SkillDocument, opened: OpenIds = new Set()): La
     width: Math.ceil(inner + MARGIN * 2),
     height: Math.ceil(bottom + MARGIN),
     title,
+    summary,
     steps: flow.steps,
     terminals: flow.terminals,
     edges: flow.edges,
     panels,
   };
+}
+
+/** 導入するかどうかの判断材料になるため、長い説明も省かない。 */
+function layoutSummary({ frontmatter }: SkillDocument, y: number, width: number): Summary | undefined {
+  const fields = (frontmatter?.fields ?? []).filter(({ value }) => value);
+  if (!fields.length) return undefined;
+  const line = FONT.panel * LINE_HEIGHT;
+  const labels = fields.map(({ key }) => wrap(FIELD_LABELS.get(key) ?? key, MAX_LABEL_WIDTH, FONT.panel));
+  const labelWidth = Math.max(...labels.flat().map((label) => measure(label, FONT.panel)));
+  const valueX = MARGIN + PANEL.padX + labelWidth + 16;
+  const valueWidth = MARGIN + width - PANEL.padX - valueX;
+
+  let bottom = y + PANEL.padY + line + 4;
+  const rows = fields.map(({ value }, index) => {
+    const row = { y: bottom, label: labels[index]!, value: wrap(value, valueWidth, FONT.panel) };
+    bottom += Math.max(row.label.length, row.value.length) * line + 4;
+    return row;
+  });
+  return { x: MARGIN, y, width, height: bottom - 4 + PANEL.padY - y, heading: '基本情報', rows, valueX };
 }
 
 interface Flow {

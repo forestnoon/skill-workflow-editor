@@ -77,6 +77,19 @@ export function renderSvg(doc: SkillDocument, options: RenderOptions = {}): stri
     parts.push(text(layout.title.lines, layout.title.x, layout.title.y, FONT.title, colors.text, { bold: true }));
   }
 
+  if (layout.summary) {
+    const { heading, rows, valueX } = layout.summary;
+    const x = layout.summary.x + PANEL.padX;
+    parts.push(
+      rect(layout.summary, 6, colors.panel),
+      text([heading], x, layout.summary.y + PANEL.padY, FONT.panel, colors.text, { bold: true }),
+      ...rows.flatMap(({ y, label, value }) => [
+        text(label, x, y, FONT.panel, colors.muted),
+        text(value, valueX, y, FONT.panel, colors.text),
+      ]),
+    );
+  }
+
   for (const panel of layout.panels) {
     const x = panel.x + PANEL.padX;
     const y = panel.y + PANEL.padY;

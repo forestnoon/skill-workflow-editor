@@ -30,6 +30,7 @@ Markdownの構造を、AWS Step Functionsのダイアグラムのような図に
 
 | Markdown | 図での表示 |
 |---|---|
+| frontmatter | 基本情報（名前、説明、ライセンスなど） |
 | `## Overview` | 前提条件 |
 | `## Notes`、`## Examples`、`## References` | 注記、例、資料 |
 | その他のH2 | ステップのカード |

@@ -1,5 +1,5 @@
 import { RESERVED_HEADINGS, type FileReference, type ReservedName } from './model';
-import { fieldBlock, readFields, type Field } from './fields';
+import type { Field } from './fields';
 import { analyzeSkill, conditionOf, decode, inlineText, type Section } from './parse';
 import { contentOf, normalize, regionOf, wholeContentOf } from './region';
 
@@ -48,12 +48,12 @@ export interface SkillForm {
 
 /** 入力フォームに表示する値を、Markdownから取り出す。 */
 export function readForm(source: string): SkillForm {
-  const { doc, root, sections, titleNode } = analyzeSkill(source);
+  const { doc, sections, titleNode } = analyzeSkill(source);
   const titles = new Map(doc.steps.map((step) => [step.id, step.title]));
   return {
     name: doc.frontmatter?.name ?? '',
     description: doc.frontmatter?.description ?? '',
-    fields: readFields(fieldBlock(source, root)).filter(({ key }) => key !== 'name' && key !== 'description'),
+    fields: (doc.frontmatter?.fields ?? []).filter(({ key }) => key !== 'name' && key !== 'description'),
     title: titleNode ? inlineText(titleNode) : '',
     sections: RESERVED_HEADINGS.map((name) => {
       const section = sections.find((candidate) => candidate.reserved === name);
