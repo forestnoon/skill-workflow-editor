@@ -39,23 +39,16 @@ describe('SPEC.mdの例', () => {
 });
 
 describe('コネクタ', () => {
-  it('リンクがなければ次のステップへ、最後は終了へつながる', () => {
-    expect(edges('## A\n\n## B\n')).toEqual([['a', 'b', ''], ['b', 'end', '']]);
-  });
-
-  it('予約見出しをまたいで次のステップへつながる', () => {
-    expect(edges('## A\n\n## Notes\n\n## B\n')).toEqual([['a', 'b', ''], ['b', 'end', '']]);
+  it('リンクがなければ、どこにもつながらない', () => {
+    expect(edges('## A\n\n## B\n')).toEqual([]);
   });
 
   it('予約見出しやH3へのリンクはコネクタにしない', () => {
-    expect(edges('## A\n[注意](#notes) [詳細](#c)\n\n## B\n### C\n\n## Notes\n[A](#a)\n')).toEqual([
-      ['a', 'b', ''],
-      ['b', 'end', ''],
-    ]);
+    expect(edges('## A\n[注意](#notes) [詳細](#c)\n\n## B\n### C\n\n## Notes\n[A](#a)\n')).toEqual([]);
   });
 
   it('コードブロック内の見出しとリンクは無視する', () => {
-    expect(edges('## A\n```md\n## X\n[x](#x)\n```\n')).toEqual([['a', 'end', '']]);
+    expect(edges('## A\n```md\n## X\n[x](#x)\n```\n')).toEqual([]);
   });
 
   it('アンカーをGitHubと同じ規則で解決する', () => {
@@ -67,23 +60,27 @@ describe('コネクタ', () => {
   });
 
   it('参照形式のリンクとCRLFを扱える', () => {
-    expect(edges('## A\r\n[次][x]\r\n\r\n## B\r\n\r\n[x]: #end\r\n')).toEqual([['a', 'end', '次'], ['b', 'end', '']]);
+    expect(edges('## A\r\n[次][x]\r\n\r\n## B\r\n\r\n[x]: #end\r\n')).toEqual([['a', 'end', '次']]);
   });
 });
 
 describe('チェック', () => {
   it.each([
     ['ステップがない', `${FRONTMATTER}## Overview\n`, ['no-steps']],
-    ['frontmatterがない', '## A\n', ['missing-frontmatter']],
-    ['frontmatterが壊れている', '---\nname: "x\n---\n## A\n', ['invalid-frontmatter']],
+    ['frontmatterがない', '## A\n[x](#end)\n', ['missing-frontmatter']],
+    ['frontmatterが壊れている', '---\nname: "x\n---\n## A\n[x](#end)\n', ['invalid-frontmatter']],
     ['リンク切れ', `${FRONTMATTER}## A\n[x](#none)\n\n## B\n`, ['broken-link']],
-    ['ステップの重複', `${FRONTMATTER}## A\n\n## A\n`, ['duplicate-step']],
-    ['Endという名前', `${FRONTMATTER}## End\n`, ['reserved-end']],
-    ['予約見出しの重複', `${FRONTMATTER}## A\n\n## Notes\n\n## notes\n`, ['duplicate-reserved']],
+    ['ステップの重複', `${FRONTMATTER}## A\n[次](#a-1)\n\n## A\n[x](#end)\n`, ['duplicate-step']],
+    ['Endという名前', `${FRONTMATTER}## End\n[x](#end)\n`, ['reserved-end']],
+    ['予約見出しの重複', `${FRONTMATTER}## A\n[x](#end)\n\n## Notes\n\n## notes\n`, ['duplicate-reserved']],
     ['たどり着けない', `${FRONTMATTER}## A\n[x](#end)\n\n## B\n`, ['unreachable-step']],
-    ['終わらない', `${FRONTMATTER}## A\n\n## B\n[x](#a)\n`, ['no-path-to-end', 'no-path-to-end']],
-    ['499行', `${FRONTMATTER}## A\n${'x\n'.repeat(493)}`, []],
-    ['500行', `${FRONTMATTER}## A\n${'x\n'.repeat(494)}`, ['too-long']],
+    ['進み先が1つもない', `${FRONTMATTER}## A\n\n## B\n\n## C\n`, ['no-connectors']],
+    ['1つだけのステップの進み先がない', `${FRONTMATTER}## A\n`, ['undecided-step']],
+    ['途中で途切れている', `${FRONTMATTER}## A\n[B](#b)\n\n## B\n`, ['undecided-step']],
+    ['条件のない分岐', `${FRONTMATTER}## A\n[A](#a) [終了](#end)\n`, ['missing-condition']],
+    ['終わらない', `${FRONTMATTER}## A\n[B](#b)\n\n## B\n[x](#a)\n`, ['no-path-to-end', 'no-path-to-end']],
+    ['499行', `${FRONTMATTER}## A\n[x](#end)\n${'x\n'.repeat(492)}`, []],
+    ['500行', `${FRONTMATTER}## A\n[x](#end)\n${'x\n'.repeat(493)}`, ['too-long']],
   ])('%s', (_, source, expected) => {
     expect(codes(source)).toEqual(expected);
   });
@@ -117,6 +114,39 @@ describe('描画', () => {
         expect(apart).toBe(true);
       }
     });
+  });
+
+  it('分岐した先を、書いた順に左から並べる', () => {
+    const branches = (order: string[]) =>
+      `## 選ぶ\n\n${order.map((name) => `- [${name}の場合](#${name})`).join('\n')}\n\n` +
+      ['a', 'b', 'c', 'd', 'e'].map((name) => `## ${name}\n\n- [${name === 'e' ? '選ぶ](#選ぶ' : '終了](#end'})\n`).join('\n');
+    for (const order of [['a', 'b', 'c', 'd', 'e'], ['e', 'c', 'a', 'd', 'b']]) {
+      const { steps } = layoutSkill(skill(branches(order)));
+      const placed = steps.slice(1).toSorted((a, b) => a.x - b.x).map((node) => node.step.id);
+      expect(placed).toEqual(order);
+    }
+  });
+
+  it('経費申請の例でも、書いた順を保ち、線を余計に交差させない', () => {
+    const { steps, edges: paths } = layoutSkill(parseSkill(example));
+    const x = (id: string) => steps.find((node) => node.step.id === id)!.x;
+    expect(x('差し戻す')).toBeLessThan(x('台帳に登録する'));
+    const labels = paths.flatMap((path) => (path.label?.lines[0]?.startsWith('不備') ? [path.label] : []));
+    expect(labels.toSorted((a, b) => a.x - b.x)).toEqual(labels);
+  });
+
+  it('つながっていないステップを、書いた順に縦に並べ、線は引かない', () => {
+    const { steps, edges: paths } = layoutSkill(skill('## A\n\n## B\n\n## C\n'));
+    expect(paths).toHaveLength(1);
+    expect(steps.map((node) => node.x)).toEqual([steps[0]!.x, steps[0]!.x, steps[0]!.x]);
+    expect(steps[0]!.y).toBeLessThan(steps[1]!.y);
+    expect(steps[1]!.y).toBeLessThan(steps[2]!.y);
+    expect(steps.map((node) => node.notice)).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('つながりが足りないステップを、カードの上でも知らせる', () => {
+    const { steps } = layoutSkill(skill('## A\n[B](#b) [x](#end)\n\n## B\n\n## C\n[終了](#end)\n'));
+    expect(steps.map((node) => node.notice)).toEqual(['条件が書かれていません', '進み先が未定です', 'どこからもたどり着けません']);
   });
 
   it('自分自身へ戻る線は、カードの右辺から出て右辺へ戻る', () => {

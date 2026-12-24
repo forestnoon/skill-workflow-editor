@@ -1,7 +1,7 @@
 import GithubSlugger from 'github-slugger';
 import { isScalar, parseDocument, stringify, type YAMLMap } from 'yaml';
-import { END_ID, RESERVED_HEADINGS, type ReservedName, type SkillDocument } from './model';
-import { analyzeSkill, decode, inlineText, walk, type Analysis, type Section } from './parse';
+import { END_ID, END_TITLE, RESERVED_HEADINGS, type ReservedName, type SkillDocument } from './model';
+import { analyzeSkill, conditionOf, decode, inlineText, walk, type Analysis, type Section } from './parse';
 import { contentOf, isBulletList, lineStart, normalize, regionOf, wholeContentOf } from './region';
 
 /** 元の文章のstartからendまでをtextに置き換える編集。 */
@@ -14,8 +14,6 @@ export interface TextEdit {
 /** 利用者にそのまま見せられる、編集できない理由。 */
 export class EditError extends Error {}
 
-/** 分岐を加えたときに、もともと自動でつながっていた先へ付ける条件。 */
-const OTHERWISE = 'それ以外';
 const BROKEN_STRUCTURE = 'Markdownの構造が崩れるため、反映していません。閉じていないコードブロックなどがないか確認してください。';
 const STEP_NOT_FOUND = '対象のステップが見つかりません。表示が更新されてから、もう一度お試しください。';
 
@@ -141,34 +139,41 @@ export function unusedStepTitle(source: string): string {
 }
 
 /**
- * ステップを加える。afterを省くと先頭に置く。
- * conditionを渡すと、afterのステップから新しいステップへ進む分岐も加える。
+ * afterのステップの次（省くと先頭）に、ステップを加える。
+ * connectを指定すると、afterから新しいステップへつなぐ。afterの進み先が条件なしの1つだけなら、その間に割り込ませる。
+ * 先頭に加える場合は、もともと先頭だったステップへつなぐ。
  */
-export function addStep(source: string, options: { after?: string; title: string; condition?: string }): TextEdit {
+export function addStep(source: string, options: { after?: string; title: string; connect?: boolean }): TextEdit {
+  const { connect = false } = options;
   const title = options.title.trim();
   const before = analyzeSkill(source);
   checkStepTitle(title, before.anchors);
+  const id = slug(title);
+  const { steps } = before.doc;
   const after = options.after === undefined ? undefined : findStep(before, options.after);
-  const condition = after && options.condition?.trim();
+  const index = after ? steps.findIndex((step) => step.id === after.stepId) + 1 : 0;
+  const ids = steps.map((step) => step.id).toSpliced(index, 0, id);
 
-  const index = after ? before.doc.steps.findIndex((step) => step.id === after.stepId) + 1 : 0;
-  const ids = before.doc.steps.map((step) => step.id);
-  ids.splice(index, 0, slug(title));
+  const moved = connect && after ? fixedRoute(source, before, after.stepId!) : undefined;
+  const next = connect && !after ? steps[0]?.id : moved;
 
   return attempt(
     source,
     (escape) => {
-      const heading = `## ${escape(title)}`;
-      if (!after) return insertFirstStep(source, before, heading);
-      if (!condition) return insertBlock(source, endOf(after), heading);
-      const linked = appendLinks(source, after, [link(condition, `#${slug(title)}`, escape)]);
-      return insertBlock(linked, endOf(findStep(analyzeSkill(linked), after.stepId!)), heading);
+      const route = next === undefined ? '' : `${eol(source).repeat(2)}- ${link(titleOf(before, next), `#${next}`, escape)}`;
+      const block = `## ${escape(title)}${route}`;
+      if (!after) return insertFirstStep(source, before, block);
+      if (!connect) return insertBlock(source, endOf(after), block);
+      const base = moved === undefined ? source : clearConnectors(source, after);
+      const linked = appendLinks(base, findStep(analyzeSkill(base), after.stepId!), [link(title, `#${id}`, escape)]);
+      return insertBlock(linked, endOf(findStep(analyzeSkill(linked), after.stepId!)), block);
     },
     ({ doc }) =>
-      preserves(before.doc, doc) &&
       same(doc.steps.map((step) => step.id), ids) &&
       doc.steps[index]!.title === title &&
-      (!condition || hasEdge(doc, after!.stepId!, slug(title), condition)),
+      preserves(before.doc, doc, moved === undefined ? undefined : after!.stepId) &&
+      (!connect || !after || hasEdge(doc, after.stepId!, id, '')) &&
+      (next === undefined || hasEdge(doc, id, next, '')),
   );
 }
 
@@ -186,7 +191,7 @@ export function renameStep(source: string, id: string, value: string): TextEdit 
       const { start, end } = heading.position!;
       return replaceRanges(source, [
         { start: start.offset!, end: end.offset!, text: `## ${escape(title)}` },
-        ...retarget(source, before, id, slug(title)),
+        ...retarget(source, before, id, slug(title), escape(title)),
       ]);
     },
     ({ doc }) =>
@@ -196,7 +201,7 @@ export function renameStep(source: string, id: string, value: string): TextEdit 
   );
 }
 
-/** 末尾の分岐のリストを除いた、ステップの内容を書き換える。 */
+/** 末尾の進み先のリストを除いた、ステップの内容を書き換える。 */
 export function setStepContent(source: string, id: string, value: string): TextEdit {
   const content = normalize(value);
   const before = analyzeSkill(source);
@@ -209,7 +214,7 @@ export function setStepContent(source: string, id: string, value: string): TextE
       if (!range) return content ? insertBlock(source, headingEnd, text) : source;
       if (!content) return source.slice(0, headingEnd) + source.slice(range.end);
       const rest = source.slice(range.end);
-      // 箇条書きの途中で内容と分岐が分かれている場合も、分岐が内容に取り込まれないようにする。
+      // 箇条書きの途中で内容と進み先が分かれている場合も、進み先が内容に取り込まれないようにする。
       const gap = /^[ \t]*\r?\n[ \t]*\S/.test(rest) ? eol(source) : '';
       return source.slice(0, range.start) + text + gap + rest;
     },
@@ -222,15 +227,21 @@ export function setStepContent(source: string, id: string, value: string): TextE
   );
 }
 
-/** 進む先が1つに決まるステップなら、そのステップへのリンクを次の行き先へつなぎ替えて取り除く。 */
+/**
+ * ステップを取り除く。進み先が1つに決まるステップなら、そのステップへのリンクを次の行き先へつなぎ替える。
+ * 決まらなければ、条件なしのリンクは一緒に取り除き、条件付きのリンクは行き先を選び直せるように残す。
+ */
 export function removeStep(source: string, id: string): TextEdit {
-  const before = analyzeSkill(source);
+  const next = onlySuccessor(analyzeSkill(source).doc, id);
+  const base = next ? source : removePlainLinksTo(source, id);
+  const before = analyzeSkill(base);
   const section = findStep(before, id);
-  const next = onlySuccessor(before.doc, id);
-  const removed = removeRange(source, section.heading.position!.start.offset!, endOf(section));
+  const removed = removeRange(base, section.heading.position!.start.offset!, endOf(section));
   const after = analyzeSkill(removed);
   const result =
-    next && !after.anchors.has(id) ? replaceRanges(removed, retarget(removed, after, id, next)) : removed;
+    next && !after.anchors.has(id)
+      ? replaceRanges(removed, retarget(removed, after, id, next, escapeMarkdown(titleOf(before, next)), titleOf(before, id)))
+      : removed;
 
   const titles = before.sections.filter((other) => other !== section).map((other) => inlineText(other.heading));
   if (!same(analyzeSkill(result).sections.map((other) => inlineText(other.heading)), titles)) {
@@ -239,11 +250,21 @@ export function removeStep(source: string, id: string): TextEdit {
   return difference(source, result);
 }
 
+function removePlainLinksTo(source: string, id: string): string {
+  const analysis = analyzeSkill(source);
+  for (const { id: from } of analysis.doc.steps) {
+    const index = from === id ? -1 : connectorKeys(source, analysis, from).indexOf(connectorKey('', id));
+    if (index >= 0) return removePlainLinksTo(applyTextEdit(source, removeConnector(source, { from, index })), id);
+  }
+  return source;
+}
+
 /** 取り除いたときに、行き先を選び直す必要があるリンクの数。 */
 export function countOrphanedLinks(source: string, id: string): number {
   const { doc } = analyzeSkill(source);
   if (onlySuccessor(doc, id)) return 0;
-  return doc.edges.filter((edge) => edge.to === id && edge.from !== id && !edge.auto).length;
+  const rest = analyzeSkill(removePlainLinksTo(source, id)).doc;
+  return rest.edges.filter((edge) => edge.to === id && edge.from !== id).length;
 }
 
 function onlySuccessor(doc: SkillDocument, id: string): string | undefined {
@@ -251,40 +272,38 @@ function onlySuccessor(doc: SkillDocument, id: string): string | undefined {
   return targets.size === 1 ? [...targets][0] : undefined;
 }
 
-// ---- 分岐 ----
+// ---- 進み先 ----
 
-/** 分岐を加える。自動でつながっていた先があれば、それも「それ以外」のリンクとして残す。 */
-export function addBranch(source: string, options: { from: string; to: string; label: string }): TextEdit {
-  const { from, to } = options;
-  const label = checkLabel(options.label);
+/** 条件なしの進み先を加える。条件は、加えたあとにupdateConnectorで書く。 */
+export function addConnector(source: string, { from, to }: { from: string; to: string }): TextEdit {
   const before = analyzeSkill(source);
   const section = findStep(before, from);
   if (to !== END_ID) findStep(before, to);
-  if (hasEdge(before.doc, from, to, label)) throw new EditError('同じ分岐がすでにあります。');
-
-  const auto = before.doc.edges.find((edge) => edge.from === from && edge.auto);
-  const kept = auto && auto.to !== to ? auto : undefined;
+  if (hasEdge(before.doc, from, to, '')) throw new EditError(`「${titleOf(before, to)}」は、すでに進み先になっています。`);
   return attempt(
     source,
-    (escape) =>
-      appendLinks(source, section, [
-        link(label, `#${to}`, escape),
-        ...(kept ? [link(OTHERWISE, `#${kept.to}`, escape)] : []),
-      ]),
+    (escape) => appendLinks(source, section, [link(titleOf(before, to), `#${to}`, escape)]),
     ({ doc }) =>
-      preserves(before.doc, doc) && hasEdge(doc, from, to, label) && (!kept || hasEdge(doc, from, kept.to, OTHERWISE)),
+      sameFlow(before.doc, doc, from) && preserves(before.doc, doc) && hasEdge(doc, from, to, ''),
   );
 }
 
+/** labelを空にすると、条件なしの進み先になる。 */
 export function updateConnector(
   source: string,
   options: { from: string; index: number; to: string; label: string },
 ): TextEdit {
   const { from, index, to } = options;
-  const label = checkLabel(options.label);
+  const label = singleLine(options.label);
   const before = analyzeSkill(source);
   const connector = findConnector(source, before, from, index);
-  const expected = connectorKeys(source, before, from).with(index, connectorKey(label, to));
+  const title = titleOf(before, to);
+  if (label && !conditionOf(label, to, title)) {
+    throw new EditError('進み先の名前と同じ文言は、条件として使えません。別の言い方にしてください。');
+  }
+  const keys = connectorKeys(source, before, from);
+  const expected = keys.with(index, connectorKey(label, to));
+  if (keys.toSpliced(index, 1).includes(connectorKey(label, to))) throw new EditError('同じ条件と進み先の組が、すでにあります。');
   // 条件を変えていなければ、太字などの書式を残す。
   const { children, position } = connector.link;
   const raw = source.slice(children[0]?.position!.start.offset, children.at(-1)?.position!.end.offset);
@@ -294,9 +313,31 @@ export function updateConnector(
     source,
     (escape) =>
       source.slice(0, position!.start.offset) +
-      (unchanged ? `[${raw}](#${to})` : link(label, `#${to}`, escape)) +
+      (unchanged ? `[${raw}](#${to})` : link(label || title, `#${to}`, escape)) +
       source.slice(position!.end.offset),
     (after, result) => sameFlow(before.doc, after.doc, from) && same(connectorKeys(result, after, from), expected),
+  );
+}
+
+/** 進み先が1つも書かれていないSkillで、すべてのステップを書いた順につなぎ、最後を終了につなぐ。 */
+export function connectInOrder(source: string): TextEdit {
+  const before = analyzeSkill(source);
+  const { steps, edges } = before.doc;
+  if (edges.length) throw new EditError('進み先がすでに書かれているため、まとめてつなげません。');
+  const targets = steps.map((_, index) => steps[index + 1]?.id ?? END_ID);
+  return attempt(
+    source,
+    (escape) =>
+      // 後ろから書き加えて、前のステップの位置がずれないようにする。
+      steps.reduceRight(
+        (text, step, index) =>
+          appendLinks(text, findStep(before, step.id), [link(titleOf(before, targets[index]!), `#${targets[index]}`, escape)]),
+        source,
+      ),
+    ({ doc }) =>
+      preserves(before.doc, doc) &&
+      doc.edges.length === steps.length &&
+      steps.every((step, index) => hasEdge(doc, step.id, targets[index]!, '')),
   );
 }
 
@@ -382,13 +423,13 @@ function attempt(
   throw new EditError(reason);
 }
 
-/** 加える編集で、既存のステップと分岐がすべて残っているか。 */
-function preserves(before: SkillDocument, after: SkillDocument): boolean {
+/** 加える編集で、既存のステップと進み先（exceptのステップのものを除く）がすべて残っているか。 */
+function preserves(before: SkillDocument, after: SkillDocument, except?: string): boolean {
   const ids = new Set(after.steps.map((step) => step.id));
   return (
     after.title === before.title &&
     before.steps.every((step) => ids.has(step.id)) &&
-    before.edges.every((edge) => edge.auto || hasEdge(after, edge.from, edge.to, edge.label)) &&
+    before.edges.every((edge) => edge.from === except || hasEdge(after, edge.from, edge.to, edge.label)) &&
     after.brokenLinks.length <= before.brokenLinks.length
   );
 }
@@ -423,28 +464,35 @@ function checkStepTitle(name: string, anchors: Set<string>): void {
   if (anchors.has(anchor)) throw new EditError('同じ名前の見出しがすでにあります。');
 }
 
-function checkLabel(value: string): string {
-  const label = singleLine(value);
-  if (!label) throw new EditError('条件を入力してください。');
-  return label;
-}
-
 function findStep({ sections }: Analysis, id: string): Section {
   const section = sections.find((candidate) => candidate.stepId === id);
   if (!section) throw new EditError(STEP_NOT_FOUND);
   return section;
 }
 
+function titleOf({ doc }: Analysis, id: string): string {
+  return id === END_ID ? END_TITLE : (doc.steps.find((step) => step.id === id)?.title ?? id);
+}
+
+/** 条件なしのリンク1つだけで進む先が決まっていれば、その行き先。 */
+function fixedRoute(source: string, analysis: Analysis, id: string): string | undefined {
+  const edges = analysis.doc.edges.filter((edge) => edge.from === id);
+  const { connectors } = regionOf(source, findStep(analysis, id));
+  const [edge] = edges;
+  return edge && edges.length === 1 && connectors.length === 1 && !edge.label ? edge.to : undefined;
+}
+
 function findConnector(source: string, analysis: Analysis, from: string, index: number) {
   const connector = regionOf(source, findStep(analysis, from)).connectors[index];
-  if (!connector) throw new EditError('対象の分岐が見つかりません。表示が更新されてから、もう一度お試しください。');
+  if (!connector) throw new EditError('対象の進み先が見つかりません。表示が更新されてから、もう一度お試しください。');
   return connector;
 }
 
 function connectorKeys(source: string, analysis: Analysis, id: string): string[] {
-  return regionOf(source, findStep(analysis, id)).connectors.map(({ link: { url }, link: node }) =>
-    connectorKey(inlineText(node), decode(url.slice(1))),
-  );
+  return regionOf(source, findStep(analysis, id)).connectors.map(({ link: node }) => {
+    const to = decode(node.url.slice(1));
+    return connectorKey(conditionOf(inlineText(node), to, titleOf(analysis, to)), to);
+  });
 }
 
 function connectorKey(label: string, to: string): string {
@@ -452,7 +500,7 @@ function connectorKey(label: string, to: string): string {
 }
 
 function hasEdge(doc: SkillDocument, from: string, to: string, label: string): boolean {
-  return doc.edges.some((edge) => !edge.auto && edge.from === from && edge.to === to && edge.label === label);
+  return doc.edges.some((edge) => edge.from === from && edge.to === to && edge.label === label);
 }
 
 // ---- 文字列の組み立て ----
@@ -479,8 +527,25 @@ function appendLinks(source: string, section: Section, links: string[]): string 
   return splice(source, item.end.offset!, text);
 }
 
-/** idのステップへのリンクを、toへ張り替える編集。リンクの文言や書き方は変えない。 */
-function retarget(source: string, { root }: Analysis, id: string, to: string): TextEdit[] {
+/** 末尾に並ぶ進み先のリストを取り除く。 */
+function clearConnectors(source: string, section: Section): string {
+  const { connectors, content, headingEnd } = regionOf(source, section);
+  const last = connectors.at(-1);
+  return last ? source.slice(0, content?.end ?? headingEnd) + source.slice(last.item.position!.end.offset) : source;
+}
+
+/**
+ * idのステップへのリンクを、toへ張り替える編集。
+ * 文言が行き先の名前だったリンク（条件なし）は文言もlabelに変え、条件は変えない。
+ */
+function retarget(
+  source: string,
+  { root, doc }: Analysis,
+  id: string,
+  to: string,
+  label: string,
+  oldTitle = doc.steps.find((step) => step.id === id)?.title,
+): TextEdit[] {
   const edits: TextEdit[] = [];
   walk(root, (node) => {
     if ((node.type !== 'link' && node.type !== 'definition') || !node.url.startsWith('#')) return;
@@ -489,6 +554,14 @@ function retarget(source: string, { root }: Analysis, id: string, to: string): T
     const start = source.lastIndexOf(node.url, end);
     if (start < node.position!.start.offset!) throw new EditError(BROKEN_STRUCTURE);
     edits.push({ start, end: start + node.url.length, text: `#${to}` });
+    const first = node.type === 'link' ? node.children[0] : undefined;
+    if (node.type === 'link' && first && inlineText(node) === oldTitle) {
+      edits.push({
+        start: first.position!.start.offset!,
+        end: node.children.at(-1)!.position!.end.offset!,
+        text: label,
+      });
+    }
   });
   return edits;
 }

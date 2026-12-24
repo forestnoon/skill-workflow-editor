@@ -20,6 +20,7 @@ const PALETTES = {
     line: '#6b7686',
     back: '#a8480a',
     link: '#1a5fb4',
+    notice: '#8a5a00',
     terminal: '#3d4856',
     terminalText: '#ffffff',
   },
@@ -33,6 +34,7 @@ const PALETTES = {
     line: '#949dab',
     back: '#f0a35e',
     link: '#82b4f5',
+    notice: '#e3bd55',
     terminal: '#c3cad4',
     terminalText: '#1e1f22',
   },
@@ -109,7 +111,7 @@ export function renderSvg(doc: SkillDocument, options: RenderOptions = {}): stri
 function stepCard(node: StepNode, colors: Palette, interactive: boolean): string {
   const x = node.x + CARD.padX;
   let y = node.y + CARD.padY;
-  const parts = [rect(node, 6, colors.card, colors.cardBorder)];
+  const parts = [rect(node, 6, colors.card, node.notice ? colors.notice : colors.cardBorder)];
 
   parts.push(text(node.title, x, y, FONT.step, colors.text, { bold: true }));
   y += node.title.length * FONT.step * LINE_HEIGHT;
@@ -129,7 +131,10 @@ function stepCard(node: StepNode, colors: Palette, interactive: boolean): string
       );
     });
     parts.push(text(node.references, x + 16, y, FONT.body, colors.link));
+    y += node.references.length * FONT.body * LINE_HEIGHT;
   }
+
+  if (node.notice) parts.push(text([node.notice], x, y + CARD.gap, FONT.body, colors.notice, { bold: true }));
 
   const attributes = interactive
     ? ` class="step" data-id="${escape(node.step.id)}" role="button" tabindex="0" aria-label="${escape(node.step.title)}"`

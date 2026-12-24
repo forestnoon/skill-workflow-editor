@@ -7,6 +7,7 @@ import { frontmatter } from 'micromark-extension-frontmatter';
 import { parse as parseYaml } from 'yaml';
 import {
   END_ID,
+  END_TITLE,
   RESERVED_HEADINGS,
   type BrokenLink,
   type Edge,
@@ -98,32 +99,32 @@ export function analyzeSkill(source: string): Analysis {
 }
 
 function connect(steps: Step[], stepLinks: Map<string, Link[]>, anchors: Set<string>) {
-  const stepIds = new Set(steps.map((step) => step.id));
+  const titles = new Map(steps.map((step) => [step.id, step.title]));
   const edges: Edge[] = [];
   const brokenLinks: BrokenLink[] = [];
 
-  steps.forEach((step, index) => {
-    let hasConnector = false;
+  for (const step of steps) {
     for (const link of stepLinks.get(step.id) ?? []) {
       const target = decode(link.url.slice(1));
-      if (target === END_ID || stepIds.has(target)) {
-        hasConnector = true;
-        const edge = { from: step.id, to: target, label: link.label, auto: false };
+      if (target === END_ID || titles.has(target)) {
+        const edge = { from: step.id, to: target, label: conditionOf(link.label, target, titles.get(target)) };
         if (!edges.some((e) => e.from === edge.from && e.to === edge.to && e.label === edge.label)) {
           edges.push(edge);
         }
       } else if (!anchors.has(target)) {
         // 予約見出しやH3などへのリンクは、コネクタではないだけで正しいリンク。
-        hasConnector = true;
         brokenLinks.push({ target, range: link.range });
       }
     }
-    if (!hasConnector) {
-      edges.push({ from: step.id, to: steps[index + 1]?.id ?? END_ID, label: '', auto: true });
-    }
-  });
+  }
 
   return { edges, brokenLinks };
+}
+
+/** リンクの文言が行き先の名前と同じなら、条件なしで進むものとして空文字を返す。 */
+export function conditionOf(label: string, target: string, title: string | undefined): string {
+  const unconditional = target === END_ID ? label === END_TITLE || label.toLowerCase() === END_ID : label === title;
+  return unconditional ? '' : label;
 }
 
 /** GitHubは全階層の見出しを通して重複を数えるため、H2以外も含めてアンカーを求める。 */

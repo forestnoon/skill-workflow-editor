@@ -1,5 +1,7 @@
 import dagre from '@dagrejs/dagre';
-import { END_ID, type ReservedName, type SkillDocument, type Step } from './model';
+import { checkSkill } from './check';
+import { END_ID, END_TITLE, type ReservedName, type SkillDocument, type Step } from './model';
+import { orderByDocument } from './order';
 import { measure, wrap } from './text';
 
 export const FONT = { title: 20, step: 14, body: 12, label: 12, panel: 12 } as const;
@@ -30,6 +32,8 @@ export interface StepNode extends Box {
   title: string[];
   summary: string[];
   references: string[];
+  /** つながりが足りないことを、カードの上でも知らせる一言。 */
+  notice?: string;
 }
 
 export interface TerminalNode extends Box {
@@ -64,6 +68,12 @@ const PANEL_HEADINGS: Record<ReservedName, string> = {
   notes: '注意事項',
   examples: '例',
   references: '参照資料',
+};
+
+const NOTICES: Record<string, string> = {
+  'unreachable-step': 'どこからもたどり着けません',
+  'undecided-step': '進み先が未定です',
+  'missing-condition': '条件が書かれていません',
 };
 
 export function layoutSkill(doc: SkillDocument): Layout {
@@ -142,13 +152,17 @@ function layoutFlow(doc: SkillDocument): Flow {
 
   // 登録順が配置の基準になるため、開始、ステップ、終了の順に加える。
   addTerminal(START_ID, '開始');
+  const notices = new Map<string, string>();
+  for (const { code, step } of checkSkill(doc)) {
+    if (step && NOTICES[code] && !notices.has(step)) notices.set(step, NOTICES[code]);
+  }
   const steps = new Map<string, StepNode>();
   for (const step of doc.steps) {
-    const node = measureStep(step);
+    const node = measureStep(step, notices.get(step.id));
     steps.set(step.id, node);
     graph.setNode(step.id, { width: node.width, height: node.height });
   }
-  if (doc.edges.some((edge) => edge.to === END_ID)) addTerminal(END_ID, '終了');
+  if (doc.edges.some((edge) => edge.to === END_ID)) addTerminal(END_ID, END_TITLE);
 
   const order = new Map(doc.steps.map((step, index) => [step.id, index]));
   const edges = [{ from: START_ID, to: first.id, label: '' }, ...doc.edges].map((edge, index) => {
@@ -159,7 +173,13 @@ function layoutFlow(doc: SkillDocument): Flow {
     return { ...edge, lines, width, height, name: String(index) };
   });
 
-  dagre.layout(graph);
+  looseSteps(doc).forEach(([above, below], index) =>
+    graph.setEdge(above, below, { width: 0, height: 0 }, String(edges.length + index)),
+  );
+
+  dagre.layout(graph, {
+    customOrder: (layered, runDefault) => orderByDocument(layered, START_ID, runDefault),
+  });
 
   for (const [id, node] of [...steps, ...terminals]) {
     const { x, y } = graph.node(id) as Point;
@@ -211,6 +231,29 @@ function layoutFlow(doc: SkillDocument): Flow {
   return flow;
 }
 
+/**
+ * どこからもたどり着けないステップを、1つ前に書かれたステップの下に置くための、描かない線。
+ * 線がないと、すべて「開始」の横に並んでしまう。
+ */
+function looseSteps(doc: SkillDocument): [string, string][] {
+  const guides: [string, string][] = [];
+  const placed = new Set<string>();
+  const place = (id: string) => {
+    const queue = new Set([id]);
+    // Setは反復中に追加された要素も訪れる。
+    for (const current of queue) {
+      placed.add(current);
+      for (const edge of doc.edges) if (edge.from === current && !placed.has(edge.to)) queue.add(edge.to);
+    }
+  };
+  doc.steps.forEach(({ id }, index) => {
+    if (placed.has(id)) return;
+    if (index) guides.push([doc.steps[index - 1]!.id, id]);
+    place(id);
+  });
+  return guides;
+}
+
 /** 自分自身へ戻る線。カードの右辺から出て、ラベルの位置を通って右辺へ戻る。 */
 function loopPoints(node: Box, x: number): Point[] {
   const right = node.x + node.width;
@@ -224,7 +267,7 @@ function loopPoints(node: Box, x: number): Point[] {
   ];
 }
 
-function measureStep(step: Step): StepNode {
+function measureStep(step: Step, notice: string | undefined): StepNode {
   const inner = CARD.width - CARD.padX * 2;
   const title = wrap(step.title, inner, FONT.step, 2);
   const summary = wrap(step.summary, inner, FONT.body, 2);
@@ -236,8 +279,9 @@ function measureStep(step: Step): StepNode {
     CARD.padY * 2 +
     title.length * FONT.step * LINE_HEIGHT +
     (summary.length ? CARD.gap + summary.length * FONT.body * LINE_HEIGHT : 0) +
-    (references.length ? CARD.gap + references.length * FONT.body * LINE_HEIGHT : 0);
-  return { x: 0, y: 0, width: CARD.width, height, step, title, summary, references };
+    (references.length ? CARD.gap + references.length * FONT.body * LINE_HEIGHT : 0) +
+    (notice ? CARD.gap + FONT.body * LINE_HEIGHT : 0);
+  return { x: 0, y: 0, width: CARD.width, height, step, title, summary, references, notice };
 }
 
 function panelLines(items: string[], width: number): string[] {

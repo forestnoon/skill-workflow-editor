@@ -9,6 +9,7 @@ type WebviewMessage =
   | { type: 'reveal'; line: number }
   | { type: 'selectStep'; id: string }
   | { type: 'addStep'; after: string }
+  | { type: 'connectInOrder' }
   | { type: 'png'; id: number; data?: ArrayBuffer; error?: string };
 
 interface PngRequest {
@@ -23,6 +24,7 @@ export interface PreviewHandlers {
   onSelectStep(id: string): void;
   /** afterは、その次にステップを加えるカード。先頭の場合は開始のID。 */
   onAddStep(after: string): void;
+  onConnectInOrder(): void;
 }
 
 /** 1つのMarkdownファイルに対応するプレビュー。 */
@@ -64,6 +66,8 @@ export class SkillPreview {
           this.handlers.onSelectStep(message.id);
         } else if (message.type === 'addStep') {
           this.handlers.onAddStep(message.after);
+        } else if (message.type === 'connectInOrder') {
+          this.handlers.onConnectInOrder();
         } else {
           this.receivePng(message.id, message.data, message.error);
         }
@@ -164,7 +168,7 @@ export class SkillPreview {
       type: 'update',
       step: this.highlighted,
       svg: renderSvg(doc, { theme: currentTheme(), interactive: true }),
-      problems: problems.map(({ severity, message, range }) => ({ severity, message, line: range.start.line })),
+      problems: problems.map(({ code, severity, message, range }) => ({ code, severity, message, line: range.start.line })),
     });
   }
 
@@ -186,12 +190,18 @@ function currentTheme(): Theme {
   return kind === vscode.ColorThemeKind.Dark || kind === vscode.ColorThemeKind.HighContrast ? 'dark' : 'light';
 }
 
+const SEVERITIES = {
+  error: vscode.DiagnosticSeverity.Error,
+  warning: vscode.DiagnosticSeverity.Warning,
+  info: vscode.DiagnosticSeverity.Information,
+};
+
 function toDiagnostic(problem: Problem): vscode.Diagnostic {
   const { start, end } = problem.range;
   const diagnostic = new vscode.Diagnostic(
     new vscode.Range(start.line, start.character, end.line, end.character),
     problem.message,
-    problem.severity === 'error' ? vscode.DiagnosticSeverity.Error : vscode.DiagnosticSeverity.Warning,
+    SEVERITIES[problem.severity],
   );
   diagnostic.source = 'Skill';
   diagnostic.code = problem.code;

@@ -37,14 +37,13 @@ export interface ReservedSection {
 
 /** 終了を表すリンク先（`#end`）であり、図の終了ノードのIDでもある。 */
 export const END_ID = 'end';
+export const END_TITLE = '終了';
 
 export interface Edge {
   from: string;
   to: string;
-  /** 分岐の条件。自動でつながった場合は空文字。 */
+  /** 分岐の条件。条件なしで進む場合は空文字。 */
   label: string;
-  /** リンクがないため、次のステップへ自動でつながったかどうか。 */
-  auto: boolean;
 }
 
 export interface BrokenLink {
@@ -71,7 +70,10 @@ export interface SkillDocument {
 
 export interface Problem {
   code: string;
-  severity: 'error' | 'warning';
+  /** infoは、書きかけの箇所を知らせる「注意」。 */
+  severity: 'error' | 'warning' | 'info';
   message: string;
   range: Range;
+  /** 特定のステップの問題であれば、そのID。 */
+  step?: string;
 }

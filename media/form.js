@@ -76,7 +76,7 @@
         h('span', {}, ['ステップ']),
         h('button', {
           className: 'add',
-          title: 'ステップを追加（ステップを選んでいるときは、その次）',
+          title: 'ステップを追加（つながりは「次の進み先」で決めます）',
           ariaLabel: 'ステップを追加',
           textContent: '＋',
           dataset: { action: 'addStep', focus: 'addStep' },
@@ -182,7 +182,10 @@
           return h('li', {}, [go]);
         }),
       );
-      incoming.parentElement.hidden = !step.incoming.length;
+      // 最初のステップは「開始」から進むため、どこからもつながっていなくてよい。
+      const loose = !step.incoming.length && step !== state.form.steps[0];
+      if (loose) incoming.replaceChildren(h('li', { className: 'notice' }, ['どこからもつながっていません。']));
+      incoming.parentElement.hidden = !step.incoming.length && !loose;
     });
 
     const remove = button('このステップを削除', () => post({ type: 'removeStep', id: stepId() }));
@@ -214,107 +217,112 @@
   }
 
   function buildConnectors() {
-    const auto = h('p', { className: 'hint' });
+    const undecided = h('p', { className: 'notice' }, ['まだ決まっていません。ここで終わるときは「終了」を選びます。']);
     const inline = h('p', { className: 'hint' });
-    const rows = h('div', {});
-    const draft = h('div', {});
+    const rows = h('div', { className: 'connectors' });
+    const add = h('select', { className: 'picker', ariaLabel: '進み先を追加' });
+    const error = h('p', { className: 'error', role: 'alert' });
     let rowSyncers = [];
     let count = -1;
 
-    const add = button('＋ 分岐を追加', () => {
-      add.hidden = true;
-      draft.replaceChildren(
-        connectorRow({
-          read: () => ({ label: '', to: '' }),
-          edit: ({ label, to }) => ({ field: 'newConnector', id: stepId(), label, to }),
-          remove: closeDraft,
-          done: closeDraft,
-        }).element,
-      );
-      draft.querySelector('input').focus();
+    add.addEventListener('keydown', (event) => {
+      // 閉じたまま矢印や文字のキーで選ばれて、意図しない進み先が加わるのを防ぐ。
+      if (!event.altKey && (/^Arrow|^Page|^Home$|^End$/.test(event.key) || /^\S$/.test(event.key))) event.preventDefault();
     });
-    const closeDraft = () => {
-      draft.replaceChildren();
-      add.hidden = false;
-      add.focus();
-    };
+    add.addEventListener('change', () => {
+      const to = add.value;
+      add.value = '';
+      send({ field: 'newConnector', id: stepId(), to }, (reason) => {
+        error.textContent = reason ?? '';
+        if (!reason) [...rows.querySelectorAll('.condition:not([hidden])')].find((input) => !input.value)?.focus();
+      });
+    });
 
     syncers.push(() => {
-      const step = currentStep();
-      auto.hidden = step.autoTo === undefined;
-      auto.textContent = `分岐がないため、「${titleOf(step.autoTo ?? END_ID)}」へ自動で進みます。`;
-      inline.hidden = !step.inlineConnectors.length;
-      inline.textContent = `内容の中のリンク：${step.inlineConnectors
-        .map(({ label, to }) => `${label} → ${titleOf(to)}`)
+      const { connectors, inlineConnectors } = currentStep();
+      undecided.hidden = connectors.length + inlineConnectors.length > 0;
+      inline.hidden = !inlineConnectors.length;
+      inline.textContent = `内容の中のリンク：${inlineConnectors
+        .map(({ label, to }) => `${label || '条件なし'} → ${titleOf(to)}`)
         .join('、')}（「内容」の欄で編集します）`;
-      if (count !== step.connectors.length) {
-        count = step.connectors.length;
-        const built = step.connectors.map((_, index) =>
-          connectorRow({
-            read: () => currentStep().connectors[index] ?? { label: '', to: '' },
-            edit: ({ label, to }) => ({ field: 'connector', id: stepId(), index, label, to }),
-            remove: () => post({ type: 'removeConnector', id: stepId(), index }),
-          }),
-        );
+
+      if (count !== connectors.length) {
+        count = connectors.length;
+        const built = connectors.map((_, index) => connectorRow(index));
         rowSyncers = built.map((row) => row.sync);
         rows.replaceChildren(...built.map((row) => row.element));
       }
       rowSyncers.forEach((sync) => sync());
-    });
 
-    return h('fieldset', {}, [h('legend', {}, ['次の進み先']), auto, inline, rows, draft, add]);
+      if (!isEditing(add)) fillChoices();
+    });
+    const fillChoices = () =>
+      add.replaceChildren(
+        h('option', { value: '', textContent: '＋ 進み先を追加' }),
+        ...destinations().map((id) => h('option', { value: id, textContent: titleOf(id) })),
+      );
+    add.addEventListener('blur', fillChoices);
+
+    return h('fieldset', {}, [h('legend', {}, ['次の進み先']), undecided, inline, rows, add, error]);
   }
 
-  /** 条件と進む先の組。両方が決まったときに反映する。 */
-  function connectorRow({ read, edit, remove, done }) {
-    const label = h('input', { type: 'text', placeholder: '条件（例：不備がある）', ariaLabel: '条件' });
-    const to = h('select', { ariaLabel: '進む先' });
+  const destinations = () => [...state.form.steps.map((step) => step.id), END_ID];
+
+  /** 1つの進み先。条件の欄は、進み先が2つ以上あるか、条件がすでに書かれているときだけ表示する。 */
+  function connectorRow(index) {
+    const label = h('input', { type: 'text', className: 'condition', placeholder: '条件を入力', ariaLabel: '条件' });
+    const to = h('select', { ariaLabel: '進み先' });
     const error = h('p', { className: 'error', role: 'alert' });
     let busy = false;
+    const read = () => currentStep().connectors[index] ?? { label: '', to: '' };
 
     const sync = () => {
       const value = read();
       const current = to.value;
-      const ids = [...state.form.steps.map((step) => step.id), END_ID];
-      if (value.to && !ids.includes(value.to)) ids.unshift(value.to);
-      to.replaceChildren(
-        ...(value.to ? [] : [h('option', { value: '', textContent: '進む先を選択' })]),
-        ...ids.map((id) => h('option', { value: id, textContent: titleOf(id) })),
-      );
-      const keep = done || busy || error.textContent;
-      to.value = keep && ids.includes(current) ? current : value.to;
+      const ids = destinations();
+      if (!ids.includes(value.to)) ids.unshift(value.to);
+      const keep = busy || error.textContent;
+      if (!isEditing(to)) {
+        to.replaceChildren(...ids.map((id) => h('option', { value: id, textContent: titleOf(id) })));
+        to.value = keep && ids.includes(current) ? current : value.to;
+      }
+      to.title = titleOf(to.value);
       if (!keep && !isEditing(label)) label.value = value.label;
+      label.title = label.value;
+      const { connectors, inlineConnectors } = currentStep();
+      label.hidden = connectors.length + inlineConnectors.length < 2 && !value.label && !label.value;
     };
     const commit = () => {
       const value = { label: label.value.trim(), to: to.value };
       const before = read();
       if (value.label === before.label && value.to === before.to) return setError('');
-      if (done && (!value.label || !value.to)) return;
       busy = true;
-      send(edit(value), (reason) => {
+      send({ field: 'connector', id: stepId(), index, ...value }, (reason) => {
         busy = false;
         setError(reason);
-        if (reason) return;
-        if (done) done();
-        else sync();
+        if (!reason) sync();
       });
     };
     const setError = (reason) => {
       error.textContent = reason ?? '';
     };
     label.addEventListener('change', commit);
-    label.addEventListener('blur', () => !done && sync());
+    label.addEventListener('blur', sync);
     to.addEventListener('change', commit);
+    to.addEventListener('blur', sync);
 
-    const discard = button('×', remove);
-    discard.title = done ? '取り消す' : 'この分岐を削除';
+    const discard = button('×', () => post({ type: 'removeConnector', id: stepId(), index }));
+    discard.className = 'discard';
+    discard.title = 'この進み先を削除';
     discard.ariaLabel = discard.title;
     const element = h('div', { className: 'connector' }, [
-      label,
-      h('div', { className: 'destination' }, [h('span', { ariaHidden: 'true' }, ['→']), to, discard]),
+      h('div', { className: 'route' }, [
+        label,
+        h('div', { className: 'destination' }, [h('span', { ariaHidden: 'true' }, ['→']), to]),
+      ]),
+      discard,
       error,
     ]);
-    sync();
     return { element, sync };
   }
 

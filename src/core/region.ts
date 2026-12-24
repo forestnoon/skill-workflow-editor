@@ -7,7 +7,7 @@ export interface Connector {
   link: Link;
 }
 
-/** H2の本文を、自由に書ける「内容」と、末尾に並ぶ「分岐」に分けたもの。位置は文字数で表す。 */
+/** H2の本文を、自由に書ける「内容」と、末尾に並ぶ「進み先」に分けたもの。位置は文字数で表す。 */
 export interface Region {
   headingEnd: number;
   /** 内容の範囲。内容がなければundefined。 */
@@ -15,7 +15,7 @@ export interface Region {
   connectors: Connector[];
 }
 
-/** 本文の最後のリストのうち、ページ内リンクだけの項目が末尾に続いている部分を「分岐」とみなす。 */
+/** 本文の最後のリストのうち、ページ内リンクだけの項目が末尾に続いている部分を「進み先」とみなす。 */
 export function regionOf(source: string, { heading, body }: Section): Region {
   const last = body.at(-1);
   const items = last && isBulletList(last) ? last.children : [];
@@ -44,7 +44,7 @@ export function contentOf(source: string, section: Section): string {
   return content ? normalize(source.slice(content.start, content.end)) : '';
 }
 
-/** 予約見出しでは、リンクだけの項目も分岐ではなく内容として扱う。 */
+/** 予約見出しでは、リンクだけの項目も進み先ではなく内容として扱う。 */
 export function wholeContentOf(source: string, { body }: Section): string {
   if (!body.length) return '';
   return normalize(

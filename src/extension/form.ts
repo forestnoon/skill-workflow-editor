@@ -2,9 +2,10 @@ import * as vscode from 'vscode';
 import {
   EditError,
   START_ID,
-  addBranch,
+  addConnector,
   addReference,
   addStep,
+  connectInOrder,
   countOrphanedLinks,
   parseSkill,
   readForm,
@@ -24,7 +25,6 @@ import { relativePath } from './path';
 
 export const FORM_VIEW_ID = 'markdownSkillFramework.form';
 const REFRESH_DELAY_MS = 30;
-const NEW_CONDITION = '新しい条件';
 
 export type Selection = { kind: 'basic' } | { kind: 'section'; name: ReservedName } | { kind: 'step'; id: string };
 
@@ -32,7 +32,7 @@ type FormEdit =
   | { field: 'name' | 'description' | 'title'; value: string }
   | { field: 'section'; name: ReservedName; value: string }
   | { field: 'stepTitle' | 'stepContent'; id: string; value: string }
-  | { field: 'newConnector'; id: string; label: string; to: string }
+  | { field: 'newConnector'; id: string; to: string }
   | { field: 'connector'; id: string; index: number; label: string; to: string };
 
 type FormMessage =
@@ -118,8 +118,14 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
     await this.show();
     this.enqueue(async () => {
       this.uri = uri;
-      await this.insertStep(after === START_ID ? undefined : after);
+      await this.insertStep(after === START_ID ? undefined : after, true);
     });
+  }
+
+  /** 図の「上から順につなぐ」が押されたとき。 */
+  connectInOrder(uri: vscode.Uri): void {
+    this.setTarget(uri);
+    this.enqueue(() => this.apply(connectInOrder));
   }
 
   show(): Thenable<void> {
@@ -185,20 +191,11 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
 
   private async insertStepFromOutline(): Promise<void> {
     const { steps } = parseSkill((await this.document()).getText());
-    const last = steps.at(-1)?.id;
-    await this.insertStep(this.selectedStep ?? last, this.selectedStep !== undefined);
+    await this.insertStep(this.selectedStep ?? steps.at(-1)?.id, false);
   }
 
-  private async insertStep(after: string | undefined, connect = true): Promise<void> {
-    await this.apply((source) => {
-      // 分岐のあるステップからは自動でつながらないため、条件を仮に置いてつないでおく。
-      const auto = parseSkill(source).edges.some((edge) => edge.from === after && edge.auto);
-      return addStep(source, {
-        after,
-        title: unusedStepTitle(source),
-        condition: connect && !auto ? NEW_CONDITION : undefined,
-      });
-    });
+  private async insertStep(after: string | undefined, connect: boolean): Promise<void> {
+    await this.apply((source) => addStep(source, { after, title: unusedStepTitle(source), connect }));
     const { steps } = parseSkill((await this.document()).getText());
     const added = steps[steps.findIndex((step) => step.id === after) + 1];
     if (added) await this.select({ kind: 'step', id: added.id }, true);
@@ -215,7 +212,7 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
       `ステップ「${steps[index]!.title}」を削除しますか？`,
       {
         modal: true,
-        detail: orphaned ? `このステップへ進む分岐が${orphaned}件あります。削除した後に、行き先を選び直してください。` : undefined,
+        detail: orphaned ? `このステップへ進む条件が${orphaned}件あります。削除した後に、進み先を選び直してください。` : undefined,
       },
       remove,
     );
@@ -358,7 +355,7 @@ function toTextEdit(source: string, edit: FormEdit): TextEdit {
     case 'stepContent':
       return setStepContent(source, edit.id, edit.value);
     case 'newConnector':
-      return addBranch(source, { from: edit.id, to: edit.to, label: edit.label });
+      return addConnector(source, { from: edit.id, to: edit.to });
     case 'connector':
       return updateConnector(source, { from: edit.id, index: edit.index, to: edit.to, label: edit.label });
   }

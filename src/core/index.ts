@@ -1,10 +1,11 @@
 export { checkSkill } from './check';
 export {
   EditError,
-  addBranch,
+  addConnector,
   addReference,
   addStep,
   applyTextEdit,
+  connectInOrder,
   countOrphanedLinks,
   removeConnector,
   removeStep,

@@ -1,12 +1,16 @@
+html,
 body {
+  height: 100%;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
   margin: 0;
   padding: 0;
 }
 
 header {
-  position: sticky;
-  top: 0;
-  z-index: 1;
   padding: 8px 16px;
   background: var(--vscode-editor-background);
   border-bottom: 1px solid var(--vscode-panel-border);
@@ -28,8 +32,18 @@ header {
   list-style: none;
 }
 
+#problems .info {
+  padding: 3px 0;
+}
+
+#problems li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 #problems button {
-  width: 100%;
+  flex: 1;
   padding: 3px 0;
   border: 0;
   background: none;
@@ -42,6 +56,19 @@ header {
   text-decoration: underline;
 }
 
+#problems .fix {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 2px;
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+}
+
+#problems .fix:hover {
+  background: var(--vscode-button-hoverBackground);
+  text-decoration: none;
+}
+
 #problems .error {
   color: var(--vscode-editorError-foreground);
 }
@@ -50,12 +77,20 @@ header {
   color: var(--vscode-editorWarning-foreground);
 }
 
+#problems .info {
+  color: var(--vscode-editorInfo-foreground);
+}
+
 #diagram {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
   padding: 16px;
-  text-align: center;
 }
 
 #diagram svg {
+  display: block;
+  margin: 0 auto;
   max-width: 100%;
   height: auto;
 }

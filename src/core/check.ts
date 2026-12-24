@@ -6,10 +6,11 @@ const TOP: Range = { start: { line: 0, character: 0 }, end: { line: 0, character
 /** SPEC.mdの「チェック項目」のうち、SKILL.md単体で判定できるものを調べる。 */
 export function checkSkill(doc: SkillDocument): Problem[] {
   const problems: Problem[] = [];
-  const error = (code: string, message: string, range: Range) =>
-    problems.push({ code, severity: 'error', message, range });
-  const warning = (code: string, message: string, range: Range) =>
-    problems.push({ code, severity: 'warning', message, range });
+  const report = (severity: Problem['severity']) => (code: string, message: string, range: Range, step?: string) =>
+    problems.push({ code, severity, message, range, step });
+  const error = report('error');
+  const warning = report('warning');
+  const info = report('info');
 
   if (doc.frontmatter?.error) {
     error('invalid-frontmatter', `frontmatterを読み取れません：${doc.frontmatter.error}`, doc.frontmatter.range);
@@ -47,15 +48,26 @@ export function checkSkill(doc: SkillDocument): Problem[] {
     error('broken-link', `リンク先のステップ「#${link.target}」がありません。`, link.range);
   }
 
-  // リンク切れがあると到達可否を正しく判定できないため、先にリンクを直してもらう。
-  if (doc.steps.length && !doc.brokenLinks.length) {
-    const reachable = traverse(doc.steps[0]!.id, doc.edges, 'from', 'to');
-    const finishable = traverse(END_ID, doc.edges, 'to', 'from');
-    for (const step of doc.steps) {
-      if (!reachable.has(step.id)) {
-        warning('unreachable-step', `「${step.title}」には、開始地点からたどり着けません。`, step.range);
-      } else if (!finishable.has(step.id)) {
-        warning('no-path-to-end', `「${step.title}」から終了までたどり着けません。`, step.range);
+  if (doc.steps.length > 1 && !doc.edges.length && !doc.brokenLinks.length) {
+    // すべてのステップに同じ警告を並べず、1つにまとめる。
+    warning('no-connectors', 'ステップの進み先が、1つも書かれていません。', doc.steps[0]!.range);
+  } else if (doc.steps.length && !doc.brokenLinks.length) {
+    // リンク切れがあると到達可否を正しく判定できないため、先にリンクを直してもらう。
+    const outgoing = (id: string) => doc.edges.filter((edge) => edge.from === id);
+    const undecided = doc.steps.filter((step) => !outgoing(step.id).length).map((step) => step.id);
+    const reachable = traverse([doc.steps[0]!.id], doc.edges, 'from', 'to');
+    const finishable = traverse([END_ID, ...undecided], doc.edges, 'to', 'from');
+    for (const { id, title, range } of doc.steps) {
+      const edges = outgoing(id);
+      if (!reachable.has(id)) {
+        warning('unreachable-step', `「${title}」には、開始地点からたどり着けません。`, range, id);
+      } else if (!edges.length) {
+        info('undecided-step', `「${title}」の進み先が決まっていません。ここで終わる場合は「終了」につないでください。`, range, id);
+      } else if (!finishable.has(id)) {
+        warning('no-path-to-end', `「${title}」から終了までたどり着けません。`, range, id);
+      }
+      if (edges.length > 1 && edges.some((edge) => !edge.label)) {
+        info('missing-condition', `「${title}」には、条件の書かれていない進み先があります。`, range, id);
       }
     }
   }
@@ -67,8 +79,8 @@ export function checkSkill(doc: SkillDocument): Problem[] {
   return problems.sort((a, b) => a.range.start.line - b.range.start.line);
 }
 
-function traverse(start: string, edges: Edge[], source: 'from' | 'to', target: 'from' | 'to'): Set<string> {
-  const visited = new Set([start]);
+function traverse(starts: string[], edges: Edge[], source: 'from' | 'to', target: 'from' | 'to'): Set<string> {
+  const visited = new Set(starts);
   // Setは反復中に追加された要素も訪れる。
   for (const id of visited) {
     for (const edge of edges) if (edge[source] === id) visited.add(edge[target]);
