@@ -1,6 +1,6 @@
 # markdown-skill-framework 記法 v0.1（ドラフト）
 
-SKILL.mdをワークフロー図として表示するための書き方を定める。背景と目的は[CONCEPT.md](CONCEPT.md)を参照。
+SKILL.mdをワークフロー図として表示するための書き方を定める。
 
 ## 30秒でわかる記法
 
