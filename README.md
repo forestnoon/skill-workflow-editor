@@ -25,13 +25,13 @@ To install from a file instead, download the `.vsix` from [Releases](https://git
 
 Turn a skill you already have into a diagram that shows its flow. You need an AI tool such as Claude Code.
 
-![An AI rewrites a skill with no lines between its steps, and the diagram then shows the branches](images/convert.gif)
+![Selecting Convert with AI at the top of the sidebar, and the diagram of the rewritten skill with its branches](images/convert.gif)
 
 *The time the AI takes to rewrite the skill is cut.*
 
-1. **Open the skill.** Open its SKILL.md and select the diagram icon at the top right of the editor.
-2. **Ask your AI to rewrite it.** Select **Convert with AI** above the diagram. If it is not there, select the workflow icon in the Activity Bar and expand **Convert with AI** at the top. The first time, choose where to add the skill that tells the AI how to convert. A request is copied to the clipboard. Paste it into your AI tool and send it.
-3. **See the flow.** Open the SKILL.md in the `workflow` folder created next to the original folder. The diagram shows the flow, and you can select a card to edit it in the form.
+1. **Open the skill.** Open its SKILL.md.
+2. **Ask your AI to rewrite it.** Select the workflow icon in the Activity Bar. Expand **Convert with AI** at the top, and select the button. The first time, choose where to add the skill that tells the AI how to convert. A request is copied to the clipboard. Paste it into your AI tool and send it.
+3. **See the flow.** Open the SKILL.md in the `workflow` folder created next to the original folder, and select the diagram icon at the top right of the editor. The diagram shows the flow, and you can select a card to edit it in the form.
 
 The original file is not changed. An AI can change the meaning when it rewrites a skill, so always compare the result with the original before you use it. See [Turn an existing skill into a diagram](#turn-an-existing-skill-into-a-diagram) for details.
 
@@ -173,20 +173,19 @@ See [SPEC.md](SPEC.md) for the full rules.
 
 ## Turn an existing skill into a diagram
 
-When you open a skill that does not say how its steps connect, two buttons appear above the diagram.
+There are two ways, depending on the skill.
 
-- **Connect from top to bottom** is for a skill that simply runs in order. One click connects all the steps.
 - **Convert with AI** is for a skill that branches or goes back. The AI tool you use rewrites the skill for you.
-
-If the skill has no `##` headings, only **Convert with AI** appears.
-
-The buttons above the diagram go away once the steps are connected. **Convert with AI** is always at the top of the sidebar, too. Expand it to use it on any skill you have open.
+- **Connect from top to bottom** is for a skill that simply runs in order. One click connects all the steps. The button appears above the diagram when no steps are connected.
 
 To use **Convert with AI**:
 
-1. Select the button. The first time, choose where to add the skill that tells the AI how to convert. For Claude Code, choose **This project** or **All projects**.
-2. A request for the AI is copied. Paste it into your AI tool and send it.
-3. If the AI asks you about something the original does not say, such as where the flow goes back to, answer it.
+1. Open the SKILL.md, and select the workflow icon in the Activity Bar.
+2. Expand **Convert with AI** at the top, and select the button. The first time, choose where to add the skill that tells the AI how to convert. For Claude Code, choose **This project** or **All projects**.
+3. A request for the AI is copied. Paste it into your AI tool and send it.
+4. If the AI asks you about something the original does not say, such as where the flow goes back to, answer it.
+
+While no steps are connected, the same button also appears above the diagram.
 
 A short skill takes a few minutes. A long one can take more than ten.
 
