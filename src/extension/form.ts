@@ -22,6 +22,7 @@ import {
   type ReservedName,
   type TextEdit,
 } from '../core';
+import { openReference } from './open';
 import { relativePath } from './path';
 
 export const FORM_VIEW_ID = 'markdownSkillFramework.form';
@@ -38,12 +39,13 @@ type FormEdit =
   | { field: 'connector'; id: string; index: number; label: string; to: string };
 
 type FormMessage =
-  | { type: 'ready' | 'save' | 'openPreview' | 'openMarkdown' | 'createSkill' | 'addStep' }
+  | { type: 'ready' | 'save' | 'openPreview' | 'createSkill' | 'addStep' }
   | { type: 'select'; selection: Selection; detail?: number }
   | { type: 'edit'; seq: number; edit: FormEdit }
   | { type: 'removeConnector'; id: string; index: number }
   | { type: 'removeStep'; id: string }
-  | { type: 'addReference'; step?: string };
+  | { type: 'addReference'; step?: string }
+  | { type: 'openFile'; path: string };
 
 /** 左のサイドバーに、Skillの構成と入力フォームを表示する。 */
 export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposable {
@@ -153,9 +155,8 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
       case 'save':
         await (await this.document()).save();
         return this.refresh();
-      case 'openMarkdown':
-        await this.revealInEditor(true);
-        return;
+      case 'openFile':
+        return openReference((await this.document()).uri, message.path);
       case 'openPreview':
         await vscode.commands.executeCommand('markdownSkillFramework.showPreview', this.uri);
         return;
@@ -232,7 +233,7 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
     this.changeSelection(selection);
     this.focus = focus;
     await this.refresh();
-    await this.revealInEditor(false, typeof focus === 'number' ? focus : undefined);
+    await this.revealInEditor(typeof focus === 'number' ? focus : undefined);
   }
 
   private changeSelection(selection: Selection, rebuild = true): void {
@@ -251,11 +252,11 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
   }
 
   /** Markdownを表示しているエディタがあれば、選んだ項目の位置までスクロールする。 */
-  private async revealInEditor(open: boolean, detail?: number): Promise<void> {
-    const document = await this.document();
-    const visible = vscode.window.visibleTextEditors.find((editor) => this.isTarget(editor.document.uri));
-    if (!visible && !open) return;
+  private async revealInEditor(detail?: number): Promise<void> {
+    const editor = vscode.window.visibleTextEditors.find(({ document }) => this.isTarget(document.uri));
+    if (!editor) return;
 
+    const { document } = editor;
     const doc = parseSkill(document.getText());
     const { selection } = this;
     const step = selection.kind === 'step' ? readForm(document.getText()).steps.find(({ id }) => id === selection.id) : undefined;
@@ -266,11 +267,7 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
           ? doc.reserved.find((section) => section.name === selection.name)?.range
           : undefined;
     const position = new vscode.Position((detail !== undefined && step?.details[detail]?.line) || (range?.start.line ?? 0), 0);
-    const target = new vscode.Range(position, position);
-    const editor = open
-      ? await vscode.window.showTextDocument(document, { viewColumn: visible?.viewColumn, selection: target })
-      : visible!;
-    editor.revealRange(target, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+    editor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
   }
 
   private async document(): Promise<vscode.TextDocument> {

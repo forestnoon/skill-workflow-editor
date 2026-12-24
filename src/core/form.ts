@@ -27,7 +27,6 @@ export interface StepForm {
   connectors: ConnectorForm[];
   /** 内容の文章に書かれた進み先。 */
   inlineConnectors: ConnectorForm[];
-  incoming: { from: string; label: string }[];
   references: Pick<FileReference, 'label' | 'path'>[];
 }
 
@@ -76,9 +75,6 @@ export function readForm(source: string): SkillForm {
         details: detailsOf(source, section),
         connectors,
         inlineConnectors,
-        incoming: doc.edges
-          .filter((edge) => edge.to === step.id && edge.from !== step.id)
-          .map(({ from, label }) => ({ from, label })),
         references: step.references.map(({ label, path }) => ({ label, path })),
       };
     }),

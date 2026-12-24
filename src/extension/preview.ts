@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { checkSkill, parseSkill, renderSvg, type Problem, type Theme } from '../core';
+import { editorColumn, openReference } from './open';
 
 const UPDATE_DELAY_MS = 150;
 const PNG_TIMEOUT_MS = 15_000;
@@ -71,7 +72,7 @@ export class SkillPreview {
           for (const id of message.ids) message.open ? this.opened.add(id) : this.opened.delete(id);
           this.update();
         } else if (message.type === 'openFile') {
-          void this.openFile(message.path);
+          void openReference(this.uri, message.path);
         } else {
           this.receivePng(message.id, message.data, message.error);
         }
@@ -176,32 +177,10 @@ export class SkillPreview {
     });
   }
 
-  /** 図の横のエディタに、カードに書かれた資料を開く。 */
-  private async openFile(path: string): Promise<void> {
-    if (this.uri.scheme === 'untitled') {
-      void vscode.window.showWarningMessage('資料を開く前に、SKILL.mdを保存してください。');
-      return;
-    }
-    const target = vscode.Uri.joinPath(this.uri, '..', path);
-    try {
-      const { type } = await vscode.workspace.fs.stat(target);
-      if (type & vscode.FileType.Directory) await vscode.commands.executeCommand('revealInExplorer', target);
-      else await vscode.commands.executeCommand('vscode.open', target, { viewColumn: this.editorColumn() });
-    } catch {
-      void vscode.window.showWarningMessage(`「${path}」を開けませんでした。ファイルがあるか確認してください。`);
-    }
-  }
-
-  private editorColumn(): vscode.ViewColumn {
-    const uri = this.uri.toString();
-    const visible = vscode.window.visibleTextEditors.find((editor) => editor.document.uri.toString() === uri);
-    return visible?.viewColumn ?? vscode.ViewColumn.One;
-  }
-
   private async revealLine(line: number): Promise<void> {
     const position = new vscode.Position(line, 0);
     const editor = await vscode.window.showTextDocument(this.uri, {
-      viewColumn: this.editorColumn(),
+      viewColumn: editorColumn(this.uri),
       selection: new vscode.Range(position, position),
     });
     editor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenterIfOutsideViewport);

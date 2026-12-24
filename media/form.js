@@ -194,7 +194,6 @@
         read: () => state.form.title,
         edit: (value) => ({ field: 'title', value }),
       }),
-      links(),
     ];
   }
 
@@ -307,7 +306,7 @@
       }),
     ];
     if (name === 'references') parts.push(button('＋ ファイルを追加', () => post({ type: 'addReference' })));
-    return [...parts, links()];
+    return parts;
   }
 
   /** 名前の変更でidが変わるため、送るときに毎回最新の値を使う。 */
@@ -318,25 +317,16 @@
 
   function buildStep() {
     const references = h('ul', { className: 'plain' });
-    const incoming = h('ul', { className: 'plain' });
     syncers.push(() => {
-      const step = currentStep();
       references.replaceChildren(
-        ...step.references.map(({ label, path }) => h('li', { title: path }, [label === path ? path : `${label}（${path}）`])),
-      );
-      incoming.replaceChildren(
-        ...step.incoming.map(({ from, label }) => {
-          const go = button(`${titleOf(from)}${label ? `：${label}` : ''}`, () =>
-            post({ type: 'select', selection: { kind: 'step', id: from } }),
-          );
-          go.className = 'link';
-          return h('li', {}, [go]);
+        ...currentStep().references.map(({ label, path }) => {
+          // 文言がパスのままなら、ファイル名だけを見せる。パスはツールチップで分かる。
+          const open = button(label === path ? path.split('/').filter(Boolean).at(-1) : label, () => post({ type: 'openFile', path }));
+          open.className = 'link';
+          open.title = `${path}を開く`;
+          return h('li', {}, [open]);
         }),
       );
-      // 最初のステップは「開始」から進むため、どこからもつながっていなくてよい。
-      const loose = !step.incoming.length && step !== state.form.steps[0];
-      if (loose) incoming.replaceChildren(h('li', { className: 'notice' }, ['どこからもつながっていません。']));
-      incoming.parentElement.hidden = !step.incoming.length && !loose;
     });
 
     const remove = button('このステップを削除', () => post({ type: 'removeStep', id: stepId() }));
@@ -362,8 +352,7 @@
         button('＋ ファイルを追加', () => post({ type: 'addReference', step: stepId() })),
       ]),
       buildConnectors(),
-      h('fieldset', {}, [h('legend', {}, ['このステップへ進む元']), incoming]),
-      links(remove),
+      h('div', { className: 'footer' }, [remove]),
     ];
   }
 
@@ -547,13 +536,6 @@
       input,
       error,
       ...(hint ? [h('p', { className: 'hint', id: `${id}-hint` }, [hint])] : []),
-    ]);
-  }
-
-  function links(...extra) {
-    return h('div', { className: 'links' }, [
-      button('Markdownを表示', () => post({ type: 'openMarkdown' })),
-      ...extra,
     ]);
   }
 

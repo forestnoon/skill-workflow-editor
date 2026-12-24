@@ -426,7 +426,6 @@ it('フォームの値を取り出す', () => {
   expect(form.sections.map((section) => section.exists)).toEqual([true, true, true, true]);
   expect(form.steps[0]).toMatchObject({ content: '金額、申請者、用途を抜き出す。', connectors: [{ label: '', to: '内容を確認する' }] });
   expect(form.steps[1]!.connectors).toHaveLength(3);
-  expect(form.steps[1]!.incoming).toEqual([{ from: '申請書を読み取る', label: '' }]);
   const source = '## A\r\n\r\n\r\n本文\r\n\r\n###  準備 `x`\r\n\r\n#### 細部\r\n\r\n### 実行\r\n\r\n- [終了](#end)\r\n';
   const { content, details } = readForm(source).steps[0]!;
   expect(details.map(({ title, line }) => [title, line])).toEqual([['準備 x', 5], ['実行', 9]]);
