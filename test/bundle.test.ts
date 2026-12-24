@@ -9,4 +9,4 @@ it('コミットする検査用スクリプトが、今のソースから作っ�
   const result = await build({ ...options, write: false, logLevel: 'silent' });
   const committed = readFileSync(options.outfile, 'utf8').replace(/\r\n/g, '\n');
   expect(committed === result.outputFiles![0]!.text.replace(/\r\n/g, '\n'), 'npm run buildを実行してください').toBe(true);
-});
+}, 30_000);

@@ -22,7 +22,7 @@ export {
   type TextEdit,
 } from './edit';
 export { readForm, type SkillForm } from './form';
-export { START_ID } from './layout';
+export { type OpenIds } from './layout';
 export { END_ID, type Problem, type ReservedName, type SkillDocument } from './model';
 export { parseSkill } from './parse';
 export { renderSvg, type RenderOptions, type Theme } from './render';

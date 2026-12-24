@@ -24,7 +24,6 @@ export function activate(context: vscode.ExtensionContext): void {
     const preview = new SkillPreview(document, media, diagnostics, {
       onActive: () => form.setTarget(document.uri),
       onSelectStep: (id) => void form.selectStep(document.uri, id),
-      onAddStep: (after) => void form.addStepAfter(document.uri, after),
       onConnectInOrder: () => form.connectInOrder(document.uri),
     });
     previews.set(key, preview);

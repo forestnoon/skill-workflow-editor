@@ -11,15 +11,21 @@
   const vscode = acquireVsCodeApi();
   const diagram = document.getElementById('diagram');
   const problems = document.getElementById('problems');
+  const openAll = document.getElementById('open-all');
   let shown = false;
+  /** 開閉したときに、画面の上で動かさないカード。 */
+  let anchor;
 
   const reveal = (line) => vscode.postMessage({ type: 'reveal', line: Number(line) });
 
   window.addEventListener('message', ({ data }) => {
     if (data.type === 'update') {
       // SVGは拡張機能側で文字をエスケープして生成している。
-      diagram.innerHTML = data.svg;
-      fitDiagram();
+      keepPlace(() => {
+        diagram.innerHTML = data.svg;
+        fitDiagram();
+      });
+      showOpenAll();
       highlight(data.step);
       showProblems(data.problems);
     } else if (data.type === 'highlight') {
@@ -59,10 +65,43 @@
   function fitDiagram() {
     const svg = diagram.querySelector('svg');
     svg.style.minWidth = `${svg.width.baseVal.value * MIN_SCALE}px`;
-    // 横にはみ出す図でも、最初は開始のカードが見えるようにする。更新のときは見ていた位置を保つ。
-    if (!shown) diagram.querySelector('.add')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    // 横にはみ出す図でも、最初は最初のカードが見えるようにする。更新のときは見ていた位置を保つ。
+    if (!shown) diagram.querySelector('.step')?.scrollIntoView({ block: 'nearest', inline: 'center' });
     shown = true;
   }
+
+  const toggleOf = (id) => diagram.querySelector(`.toggle[data-toggle="${CSS.escape(id)}"]`);
+
+  /** 開閉するとカードの大きさと位置が変わるため、押したボタンが同じ場所に見えるようにする。 */
+  function keepPlace(draw) {
+    const id = anchor;
+    anchor = undefined;
+    const before = id === undefined ? undefined : toggleOf(id);
+    if (!before) return draw();
+    const { left, top } = before.getBoundingClientRect();
+    const focused = before.contains(document.activeElement);
+    draw();
+    const after = toggleOf(id);
+    if (!after) return;
+    const moved = after.getBoundingClientRect();
+    diagram.scrollBy(moved.left - left, moved.top - top);
+    if (focused) after.focus({ preventScroll: true });
+  }
+
+  const toggles = () => [...diagram.querySelectorAll('.toggle')];
+  const isOpen = (toggle) => toggle.getAttribute('aria-expanded') === 'true';
+
+  function showOpenAll() {
+    openAll.hidden = !toggles().length;
+    openAll.textContent = toggles().every(isOpen) ? 'すべて閉じる' : 'すべて開く';
+  }
+
+  openAll.addEventListener('click', () => {
+    // 今見えているカードのうち、一番上のものを基準にする。
+    const { top } = diagram.getBoundingClientRect();
+    anchor = toggles().find((toggle) => toggle.getBoundingClientRect().top >= top)?.dataset.toggle;
+    vscode.postMessage({ type: 'open', ids: toggles().map((toggle) => toggle.dataset.toggle), open: !toggles().every(isOpen) });
+  });
 
   function highlight(step) {
     for (const card of diagram.querySelectorAll('.step')) {
@@ -71,11 +110,18 @@
   }
 
   function activate(target) {
-    const add = target.closest('.add');
+    const file = target.closest('.file');
+    const toggle = target.closest('.toggle');
     const step = target.closest('.step');
-    if (add) vscode.postMessage({ type: 'addStep', after: add.dataset.add });
-    else if (step) vscode.postMessage({ type: 'selectStep', id: step.dataset.id });
-    return Boolean(add || step);
+    if (file) {
+      vscode.postMessage({ type: 'openFile', path: file.dataset.file });
+    } else if (toggle) {
+      anchor = toggle.dataset.toggle;
+      vscode.postMessage({ type: 'open', ids: [anchor], open: !isOpen(toggle) });
+    } else if (step) {
+      vscode.postMessage({ type: 'selectStep', id: step.dataset.id });
+    }
+    return Boolean(file || toggle || step);
   }
 
   diagram.addEventListener('click', (event) => activate(event.target));

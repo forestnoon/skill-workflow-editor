@@ -2,10 +2,19 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { checkSkill, findMissing, parseSkill, renderSvg } from '../src/core';
 import { layoutSkill } from '../src/core/layout';
-import { measure, wrap } from '../src/core/text';
+import type { Block, Run } from '../src/core/model';
+import { measure, wrap, wrapCode, wrapRuns } from '../src/core/text';
 
 const FRONTMATTER = '---\nname: sample\ndescription: テスト用\n---\n\n';
 const skill = (body: string) => parseSkill(FRONTMATTER + body);
+const textOf = (runs: Run[]) => runs.map((run) => run.text).join('');
+/** 中身を、記号と字下げの付いた文字列で表す。 */
+const plain = (blocks: Block[]) =>
+  blocks.map((block) => {
+    if (block.kind === 'code') return `${'  '.repeat(block.depth)}[${block.lines.join('/')}]`;
+    const indent = '  '.repeat(block.depth - (block.marker ? 1 : 0));
+    return `${indent}${block.marker ? `${block.marker} ` : ''}${textOf(block.runs)}`;
+  });
 const edges = (body: string) => skill(body).edges.map(({ from, to, label }) => [from, to, label]);
 const codes = (source: string) => checkSkill(parseSkill(source)).map((problem) => problem.code);
 
@@ -81,12 +90,13 @@ describe('コネクタ', () => {
 
 describe('カードの説明文', () => {
   it.each([
-    ['本文', '本文\n\n- 項目\n', '本文'],
-    ['番号付きリストから始まる', '1. 開く\n2. 調べる\n   - 詳細\n\n補足\n', '1. 開く 2. 調べる'],
-    ['資料のリストと参照の後に本文がある', '- [a](a.md)\n\n参照：[b](b.md)\n\n本文\n', '本文'],
-    ['進み先だけ', '- [B](#b)\n- 急ぎ → [B](#b)\n', ''],
+    ['本文', '本文\n\n- 項目\n', ['本文']],
+    ['番号付きリストから始まる', '1. 開く\n2. 調べる\n   - 詳細\n\n補足\n', ['1. 開く', '2. 調べる']],
+    ['資料のリストと参照の後に本文がある', '- [a](a.md)\n\n参照：[b](b.md)\n\n本文\n', ['本文']],
+    ['進み先だけ', '- [B](#b)\n- 急ぎ → [B](#b)\n', []],
+    ['H3から始まる', '### 準備\n\n本文\n', []],
   ])('%s', (_, body, expected) => {
-    expect(skill(`## A\n\n${body}\n## B\n`).steps[0]!.summary).toBe(expected);
+    expect(plain(skill(`## A\n\n${body}\n## B\n`).steps[0]!.summary)).toEqual(expected);
   });
 });
 
@@ -135,6 +145,27 @@ it('予約見出しの中の小見出しを、項目と区別する', () => {
   ]);
 });
 
+it('ステップの中身を、書式を保って取り出す', () => {
+  const [step] = skill(
+    '## A\n\n<!-- メモ -->\n1. *x*と **`y`**\n   続き\n\n   段落\n   - 子\n2. ```\n   z\n   ```\n\n> 引用\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n参照：[a](a.md)\n\n#### 小見出し\n\n### B [c](c.md)\n\n#### D\n\n次の進み先：\n\n- [終了](#end)\n',
+  ).steps;
+  expect(plain(step!.content)).toEqual([
+    '1. xと y 続き',
+    '  段落',
+    '  ・ 子',
+    '2. ',
+    '  [z]',
+    '  引用',
+    '[| a | b |/|---|---|/| 1 | 2 |]',
+    '小見出し',
+  ]);
+  expect(step!.content[0]).toMatchObject({ runs: [{ text: 'x', italic: true }, { text: 'と ' }, { text: 'y', bold: true, code: true }, { text: ' 続き' }] });
+  expect(step!.details.map(({ title, blocks }) => [textOf(title), plain(blocks)])).toEqual([['B c', ['D']]]);
+  const [other] = skill('## A\n\n**必ず**\n確認し  \n次へ\n').steps;
+  expect(plain(other!.content)).toEqual(['必ず確認し\n次へ']);
+  expect(step!.details[0]!.title[1]).toEqual({ text: 'c', link: true, file: 'c.md' });
+});
+
 describe('チェック', () => {
   it.each([
     ['ステップがない', `${FRONTMATTER}## Overview\n`, ['no-steps']],
@@ -171,7 +202,7 @@ describe('描画', () => {
 
   it('書き出し用の図には操作用の属性を含めず、毎回同じ内容になる', () => {
     const svg = renderSvg(parseSkill(example));
-    expect(svg).not.toMatch(/data-id|data-add|tabindex|role="button"/);
+    expect(svg).not.toMatch(/data-|tabindex|role="button"/);
     expect(renderSvg(parseSkill(example))).toBe(svg);
   });
 
@@ -220,11 +251,48 @@ describe('描画', () => {
     expect(steps.map((node) => node.notice)).toEqual(['条件が書かれていません', '進み先が未定です', 'どこからもたどり着けません']);
   });
 
+  it('閉じたカードには最初の段落とH3の名前を、開いたカードにはすべてを表示する', () => {
+    const doc = skill('## A\n\n**必ず**`npm test`を[規程](docs/a.md)どおり実行する。\n\n- 補足\n\n### 準備\n\n```sh\nrun one\n  two\n```\n\n- 済んだ → [B](#b)\n\n## B\n\n一言\n\n[終了](#end)\n');
+    const texts = (open: string[]) =>
+      layoutSkill(doc, new Set(open)).steps.map((node) =>
+        node.shapes.flatMap((shape) => (shape.kind === 'text' ? [textOf(shape.runs)] : [`<${shape.kind}>`])),
+      );
+    const lead = ['A', '必ずnpm testを規程どおり実行す', 'る。'];
+    const [closed, simple] = texts([]);
+    expect(closed!.join('')).toBe([...lead, '<detail>', '準備', '<file>'].join(''));
+    expect(simple).toEqual(['B', '一言']);
+    expect(texts(['a'])[0]!.join('')).toBe([...lead, '・', '補足', '<detail>', '準備', '<code>', 'run one', '  two', '<file>'].join(''));
+    // 隠れているものがないカードには、開閉ボタンを置かない。
+    const svg = renderSvg(doc, { interactive: true, open: new Set(['a', 'b']) });
+    expect(svg.match(/data-toggle="[^"]*"/g)).toEqual(['data-toggle="a"']);
+    expect(svg).toContain('>閉じる<');
+    expect(renderSvg(doc, { interactive: true })).toContain('>詳細<');
+    expect(renderSvg(doc)).not.toContain('>詳細<');
+    expect(svg.match(/data-file="[^"]*"/g)).toEqual(['data-file="docs/a.md"', 'data-file="docs/a.md"']);
+    expect(svg).toMatch(/font-weight="600"[^>]*>必ず</);
+    expect(svg).toContain('>\u00a0\u00a0two<');
+  });
+
+  it('すべて開いても、カードとラベルが重ならない', () => {
+    const doc = parseSkill(example);
+    const { steps, edges: paths } = layoutSkill(doc, new Set(doc.steps.map((step) => step.id)));
+    const boxes = [...steps, ...paths.flatMap((path) => (path.label ? [path.label] : []))];
+    boxes.forEach((a, index) => {
+      for (const b of boxes.slice(index + 1)) {
+        expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
+      }
+    });
+  });
+
   it('資料は5件まで並べ、長いパスはファイル名を残す', () => {
     const files = (count: number) => Array.from({ length: count }, (_, index) => `- [f${index}](f${index}.md)`).join('\n');
-    const references = (body: string) => layoutSkill(skill(`## A\n\n${body}\n`)).steps[0]!.references;
+    const references = (body: string, open = false) =>
+      layoutSkill(skill(`## A\n\n${body}\n`), new Set(open ? ['a'] : [])).steps[0]!.shapes.flatMap((shape) =>
+        shape.kind === 'file' ? [shape.label] : shape.kind === 'text' && textOf(shape.runs).startsWith('ほか') ? [textOf(shape.runs)] : [],
+      );
     expect(references(files(5))).toEqual(['f0', 'f1', 'f2', 'f3', 'f4']);
     expect(references(files(6))).toEqual(['f0', 'f1', 'f2', 'f3', 'ほか2件']);
+    expect(references(files(6), true)).toEqual(['f0', 'f1', 'f2', 'f3', 'f4', 'f5']);
     const path = 'references/very/long/folder/name/policy.md';
     expect(references(`[${path}](${path}) [規程](a.md) [同じ](./a.md)`)).toEqual(['…/policy.md', '規程']);
   });
@@ -236,6 +304,8 @@ describe('描画', () => {
       ).panels[0]!.lines.map((line) => (line.heading ? `[${line.text}]` : line.text));
     expect(lines(3, 3)).toEqual(['[G0:]', '・x', '・x', '・x', '[G1:]', '・x', '・x', '・x']);
     expect(lines(5, 2)).toEqual(['[G0:]', '・x', '・x', '・x', '・x', '・x', 'ほか2件']);
+    const doc = skill(`## Notes\n\n${'- x\n'.repeat(7)}`);
+    expect(layoutSkill(doc, new Set(['#notes'])).panels[0]!.lines).toHaveLength(7);
   });
 
   it('自分自身へ戻る線は、カードの右辺から出て右辺へ戻る', () => {
@@ -256,15 +326,29 @@ describe('描画', () => {
 });
 
 describe('折り返し', () => {
-  it('幅に収め、あふれた分は省略する', () => {
-    const lines = wrap('申請書の内容を確認してから台帳に登録する', 72, 12, 2);
-    expect(lines).toHaveLength(2);
-    expect(lines[1]).toMatch(/…$/);
+  it('幅に収め、文字を省かない', () => {
+    const text = '申請書の内容を確認してからmcp_server_with_a_long_nameを（台帳）に登録する';
+    const lines = wrap(text, 72, 12);
+    expect(lines.join('')).toBe(text);
     for (const line of lines) expect(measure(line, 12)).toBeLessThanOrEqual(72);
   });
 
+  it('書式が変わっても、単語の途中では折り返さず、書式を保つ', () => {
+    const lines = wrapRuns([{ text: 'say ' }, { text: 'hello', bold: true }, { text: ', world\nend' }], 45, 12);
+    expect(lines.map(textOf)).toEqual(['say', 'hello,', 'world', 'end']);
+    expect(lines[1]).toEqual([{ text: 'hello', bold: true }, { text: ',' }]);
+  });
+
+  it('コードは字下げを保ち、長い行だけを折り返す', () => {
+    expect(wrapCode('  if (x) {', 200, 12)).toEqual(['  if (x) {']);
+    expect(wrapCode('abcdef', 22, 12)).toEqual(['abc', 'def']);
+    expect(wrapCode('', 22, 12)).toEqual(['']);
+  });
+
   it('英単語の途中や句読点の前では折り返さない', () => {
-    expect(wrap('hello world', 40, 12, 3)).toEqual(['hello', 'world']);
-    expect(wrap('確認する。次へ', 48, 12, 3)).toEqual(['確認する。', '次へ']);
+    expect(wrap('hello world', 40, 12)).toEqual(['hello', 'world']);
+    expect(wrap('see docs/guide/readme.md', 50, 12)).toEqual(['see', 'docs/', 'guide/', 'readme.', 'md']);
+    expect(wrap('npx @scope/package@latest', 100, 12)).toEqual(['npx @scope/', 'package@latest']);
+    expect(wrap('確認する。次へ', 48, 12)).toEqual(['確認する。', '次へ']);
   });
 });

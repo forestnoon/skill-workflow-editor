@@ -1,7 +1,6 @@
 import * as vscode from 'vscode';
 import {
   EditError,
-  START_ID,
   addConnector,
   addField,
   addReference,
@@ -40,7 +39,7 @@ type FormEdit =
 
 type FormMessage =
   | { type: 'ready' | 'save' | 'openPreview' | 'openMarkdown' | 'createSkill' | 'addStep' }
-  | { type: 'select'; selection: Selection }
+  | { type: 'select'; selection: Selection; detail?: number }
   | { type: 'edit'; seq: number; edit: FormEdit }
   | { type: 'removeConnector'; id: string; index: number }
   | { type: 'removeStep'; id: string }
@@ -55,7 +54,8 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
   private stepIndex = -1;
   /** 選び直すたびに増える番号。名前の変更では増えず、入力中の欄を保つために使う。 */
   private selectionKey = 0;
-  private focusTitle = false;
+  /** 次の表示で移る場所。名前の欄か、内容の中のH3の番号。 */
+  private focus: 'title' | number | undefined;
   private timer: NodeJS.Timeout | undefined;
   /** 編集を届いた順に1つずつ処理する。 */
   private queue: Promise<void> = Promise.resolve();
@@ -116,15 +116,6 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
     });
   }
 
-  /** 図の「+」が押されたとき。 */
-  async addStepAfter(uri: vscode.Uri, after: string): Promise<void> {
-    await this.show();
-    this.enqueue(async () => {
-      this.uri = uri;
-      await this.insertStep(after === START_ID ? undefined : after, true);
-    });
-  }
-
   /** 図の「上から順につなぐ」が押されたとき。 */
   connectInOrder(uri: vscode.Uri): void {
     this.setTarget(uri);
@@ -148,11 +139,11 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
       case 'ready':
         return this.refresh();
       case 'select':
-        return this.select(message.selection);
+        return this.select(message.selection, message.detail);
       case 'edit':
         return this.edit(message.seq, message.edit);
       case 'addStep':
-        return this.insertStepFromOutline();
+        return this.insertStep();
       case 'removeStep':
         return this.confirmRemoveStep(message.id);
       case 'removeConnector':
@@ -192,16 +183,13 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
     this.post({ type: 'result', seq, error });
   }
 
-  private async insertStepFromOutline(): Promise<void> {
-    const { steps } = parseSkill((await this.document()).getText());
-    await this.insertStep(this.selectedStep ?? steps.at(-1)?.id, false);
-  }
-
-  private async insertStep(after: string | undefined, connect: boolean): Promise<void> {
-    await this.apply((source) => addStep(source, { after, title: unusedStepTitle(source), connect }));
+  /** 選択中のステップの次か、選んでいなければ末尾に加える。 */
+  private async insertStep(): Promise<void> {
+    const after = this.selectedStep ?? parseSkill((await this.document()).getText()).steps.at(-1)?.id;
+    await this.apply((source) => addStep(source, { after, title: unusedStepTitle(source) }));
     const { steps } = parseSkill((await this.document()).getText());
     const added = steps[steps.findIndex((step) => step.id === after) + 1];
-    if (added) await this.select({ kind: 'step', id: added.id }, true);
+    if (added) await this.select({ kind: 'step', id: added.id }, 'title');
   }
 
   private async confirmRemoveStep(id: string): Promise<void> {
@@ -240,11 +228,11 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
     else await this.refresh();
   }
 
-  private async select(selection: Selection, focusTitle = false): Promise<void> {
+  private async select(selection: Selection, focus?: 'title' | number): Promise<void> {
     this.changeSelection(selection);
-    this.focusTitle = focusTitle;
+    this.focus = focus;
     await this.refresh();
-    await this.revealInEditor(false);
+    await this.revealInEditor(false, typeof focus === 'number' ? focus : undefined);
   }
 
   private changeSelection(selection: Selection, rebuild = true): void {
@@ -263,20 +251,21 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
   }
 
   /** Markdownを表示しているエディタがあれば、選んだ項目の位置までスクロールする。 */
-  private async revealInEditor(open: boolean): Promise<void> {
+  private async revealInEditor(open: boolean, detail?: number): Promise<void> {
     const document = await this.document();
     const visible = vscode.window.visibleTextEditors.find((editor) => this.isTarget(editor.document.uri));
     if (!visible && !open) return;
 
     const doc = parseSkill(document.getText());
     const { selection } = this;
+    const step = selection.kind === 'step' ? readForm(document.getText()).steps.find(({ id }) => id === selection.id) : undefined;
     const range =
       selection.kind === 'step'
         ? doc.steps.find((step) => step.id === selection.id)?.range
         : selection.kind === 'section'
           ? doc.reserved.find((section) => section.name === selection.name)?.range
           : undefined;
-    const position = new vscode.Position(range?.start.line ?? 0, 0);
+    const position = new vscode.Position((detail !== undefined && step?.details[detail]?.line) || (range?.start.line ?? 0), 0);
     const target = new vscode.Range(position, position);
     const editor = open
       ? await vscode.window.showTextDocument(document, { viewColumn: visible?.viewColumn, selection: target })
@@ -318,11 +307,11 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
         dirty: document.isDirty,
         key: `${document.uri.toString()}#${this.selectionKey}`,
         selection: this.selection,
-        focusTitle: this.focusTitle,
+        focus: this.focus,
         form,
       },
     });
-    if (this.view) this.focusTitle = false;
+    if (this.view) this.focus = undefined;
   }
 
   /** Markdown側で見出しが書き換えられても、同じ位置のステップを選び続ける。 */
@@ -377,7 +366,7 @@ function html(webview: vscode.Webview, media: vscode.Uri): string {
   <meta http-equiv="Content-Security-Policy" content="${csp}">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="stylesheet" href="${file('form.css')}">
-  <title>Skillの構成</title>
+  <title>Skillエディター</title>
 </head>
 <body>
   <div id="empty" hidden>

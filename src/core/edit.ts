@@ -198,11 +198,8 @@ export function unusedStepTitle(source: string): string {
 
 /**
  * afterのステップの次（省くと先頭）に、ステップを加える。
- * connectを指定すると、afterから新しいステップへつなぐ。afterの進み先が条件なしの1つだけなら、その間に割り込ませる。
- * 先頭に加える場合は、もともと先頭だったステップへつなぐ。
  */
-export function addStep(source: string, options: { after?: string; title: string; connect?: boolean }): TextEdit {
-  const { connect = false } = options;
+export function addStep(source: string, options: { after?: string; title: string }): TextEdit {
   const title = options.title.trim();
   const before = analyzeSkill(source);
   checkStepTitle(title, before.anchors);
@@ -212,26 +209,16 @@ export function addStep(source: string, options: { after?: string; title: string
   const index = after ? steps.findIndex((step) => step.id === after.stepId) + 1 : 0;
   const ids = steps.map((step) => step.id).toSpliced(index, 0, id);
 
-  const moved = connect && after ? fixedRoute(source, before, after.stepId!) : undefined;
-  const next = connect && !after ? steps[0]?.id : moved;
-
   return attempt(
     source,
     (escape) => {
-      const route = next === undefined ? '' : `${eol(source).repeat(2)}- ${link(titleOf(before, next), `#${next}`, escape)}`;
-      const block = `## ${escape(title)}${route}`;
-      if (!after) return insertFirstStep(source, before, block);
-      if (!connect) return insertBlock(source, endOf(after), block);
-      const base = moved === undefined ? source : clearConnectors(source, after);
-      const linked = appendConnector(base, findStep(analyzeSkill(base), after.stepId!), link(title, `#${id}`, escape));
-      return insertBlock(linked, endOf(findStep(analyzeSkill(linked), after.stepId!)), block);
+      const block = `## ${escape(title)}`;
+      return after ? insertBlock(source, endOf(after), block) : insertFirstStep(source, before, block);
     },
     ({ doc }) =>
       same(doc.steps.map((step) => step.id), ids) &&
       doc.steps[index]!.title === title &&
-      preserves(before.doc, doc, moved === undefined ? undefined : after!.stepId) &&
-      (!connect || !after || hasEdge(doc, after.stepId!, id, '')) &&
-      (next === undefined || hasEdge(doc, id, next, '')),
+      preserves(before.doc, doc),
   );
 }
 
@@ -483,13 +470,13 @@ function attempt(
   throw new EditError(reason);
 }
 
-/** 加える編集で、既存のステップと進み先（exceptのステップのものを除く）がすべて残っているか。 */
-function preserves(before: SkillDocument, after: SkillDocument, except?: string): boolean {
+/** 加える編集で、既存のステップと進み先がすべて残っているか。 */
+function preserves(before: SkillDocument, after: SkillDocument): boolean {
   const ids = new Set(after.steps.map((step) => step.id));
   return (
     after.title === before.title &&
     before.steps.every((step) => ids.has(step.id)) &&
-    before.edges.every((edge) => edge.from === except || hasEdge(after, edge.from, edge.to, edge.label)) &&
+    before.edges.every((edge) => hasEdge(after, edge.from, edge.to, edge.label)) &&
     after.brokenLinks.length <= before.brokenLinks.length
   );
 }
@@ -532,14 +519,6 @@ function findStep({ sections }: Analysis, id: string): Section {
 
 function titleOf({ doc }: Analysis, id: string): string {
   return id === END_ID ? END_TITLE : (doc.steps.find((step) => step.id === id)?.title ?? id);
-}
-
-/** 条件なしのリンク1つだけで進む先が決まっていれば、その行き先。 */
-function fixedRoute(source: string, analysis: Analysis, id: string): string | undefined {
-  const edges = analysis.doc.edges.filter((edge) => edge.from === id);
-  const { connectors } = regionOf(source, findStep(analysis, id));
-  const [edge] = edges;
-  return edge && edges.length === 1 && connectors.length === 1 && !edge.label ? edge.to : undefined;
 }
 
 function findConnector(source: string, analysis: Analysis, from: string, index: number) {
@@ -591,13 +570,6 @@ function appendItem(source: string, section: Section, content: string): string {
   const start = item.start.offset!;
   const indent = source.slice(lineStart(source, start), start);
   return splice(source, item.end.offset!, `${eol(source)}${indent}${source[start]} ${content}`);
-}
-
-/** 末尾に並ぶ進み先のリストを取り除く。 */
-function clearConnectors(source: string, section: Section): string {
-  const { connectors, content, headingEnd } = regionOf(source, section);
-  const last = connectors.at(-1);
-  return last ? source.slice(0, content?.end ?? headingEnd) + source.slice(last.item.position!.end.offset) : source;
 }
 
 /**

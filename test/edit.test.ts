@@ -30,27 +30,9 @@ const example = readFileSync(new URL('./fixtures/expense-approval/SKILL.md', imp
 const edges = (source: string) => parseSkill(source).edges.map(({ from, to, label }) => [from, to, label]);
 
 describe('ステップの追加', () => {
-  const add = (source: string, after: string | undefined, connect: boolean) =>
-    apply(source, addStep(source, { after, title: '新規', connect }));
-
-  it('つながない指定なら、見出しだけを加える', () => {
-    expect(add('## A\n\n本文\n\n## B\n', 'a', false)).toBe('## A\n\n本文\n\n## 新規\n\n## B\n');
-  });
-
-  it('つなぐ指定なら、元のステップにリンクを加える', () => {
-    expect(add('## A\n\n本文\n\n## B\n', 'a', true)).toBe('## A\n\n本文\n\n- [新規](#新規)\n\n## 新規\n\n## B\n');
-    expect(add(example, '上長承認を依頼する', true)).toContain(
-      '- 却下された → [差し戻す](#差し戻す)\n- [新規](#新規)\n\n## 新規\n\n## 台帳に登録する',
-    );
-  });
-
-  it('条件なしの進み先が1つだけなら、その間に割り込ませる', () => {
-    expect(add('## A\n\n- [終了](#end)\n\n## B\n', 'a', true)).toBe('## A\n\n- [新規](#新規)\n\n## 新規\n\n- [終了](#end)\n\n## B\n');
-  });
-
-  it('先頭に加えると、もともと先頭だったステップへつなぐ', () => {
-    expect(add('## A\n', undefined, true)).toBe('## 新規\n\n- [A](#a)\n\n## A\n');
-    expect(add('', undefined, true)).toBe('## 新規\n');
+  it('どこにもつながず、見出しだけを加える', () => {
+    const source = '## A\n\n- [終了](#end)\n\n## B\n';
+    expect(apply(source, addStep(source, { after: 'a', title: '新規' }))).toBe('## A\n\n- [終了](#end)\n\n## 新規\n\n## B\n');
   });
 
   it.each([
@@ -150,7 +132,7 @@ describe('参照資料の追加', () => {
   it('説明のないステップでは、参照の行を説明文として扱わない', () => {
     const result = apply('## A\n', addReference('## A\n', { step: 'a', path: 'a.md' }));
     expect(result).toBe('## A\n\n参照：[a.md](a.md)\n');
-    expect(parseSkill(result).steps[0]!.summary).toBe('');
+    expect(parseSkill(result).steps[0]!.summary).toEqual([]);
   });
 
   it('Referencesのリストに続け、見出しがなければ末尾に作る', () => {
@@ -430,6 +412,11 @@ it('フォームの値を取り出す', () => {
   expect(form.steps[0]).toMatchObject({ content: '金額、申請者、用途を抜き出す。', connectors: [{ label: '', to: '内容を確認する' }] });
   expect(form.steps[1]!.connectors).toHaveLength(3);
   expect(form.steps[1]!.incoming).toEqual([{ from: '申請書を読み取る', label: '' }]);
+  const source = '## A\r\n\r\n\r\n本文\r\n\r\n###  準備 `x`\r\n\r\n#### 細部\r\n\r\n### 実行\r\n\r\n- [終了](#end)\r\n';
+  const { content, details } = readForm(source).steps[0]!;
+  expect(details.map(({ title, line }) => [title, line])).toEqual([['準備 x', 5], ['実行', 9]]);
+  expect(details.map(({ offset }) => content.slice(offset).split('\n')[0])).toEqual(['###  準備 `x`', '### 実行']);
+
   const inline = readForm('## A\n\n[済んだら](#b)進む。\n\n## B\n').steps[0]!;
   expect(inline).toMatchObject({ connectors: [], inlineConnectors: [{ label: '済んだら', to: 'b' }] });
 });

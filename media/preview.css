@@ -11,12 +11,16 @@ body {
 }
 
 header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   padding: 8px 16px;
   background: var(--vscode-editor-background);
   border-bottom: 1px solid var(--vscode-panel-border);
 }
 
 #problems {
+  flex: 1;
   max-height: 30vh;
   overflow-y: auto;
 }
@@ -54,6 +58,25 @@ header {
 
 #problems button:hover {
   text-decoration: underline;
+}
+
+#open-all {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 2px;
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  font: inherit;
+  cursor: pointer;
+}
+
+#open-all:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+#open-all[hidden] {
+  display: none;
 }
 
 #problems .fix {
@@ -96,28 +119,41 @@ header {
 }
 
 .step,
-.add {
+.toggle,
+.file {
   cursor: pointer;
 }
 
-.step:hover > rect,
-.step.selected > rect,
-.step:focus-visible > rect {
+.step:hover > rect:first-child,
+.step.selected > rect:first-child,
+.step:focus-visible > rect:first-child {
   stroke: var(--vscode-focusBorder);
   stroke-width: 2;
 }
 
-.step.selected > rect {
+.step.selected > rect:first-child {
   stroke-width: 3;
 }
 
-.add:hover > circle,
-.add:focus-visible > circle {
+/* 塗りはSVGの属性で決めているため、重ねたときの色だけをここで変える。 */
+.toggle:hover > rect,
+.toggle:focus-visible > rect,
+.file:hover > rect,
+.file:focus-visible > rect {
+  fill: var(--vscode-list-hoverBackground);
+}
+
+.file:hover {
+  text-decoration: underline;
+}
+
+.toggle:focus-visible > rect,
+.file:focus-visible > rect {
   stroke: var(--vscode-focusBorder);
-  stroke-width: 3;
 }
 
 .step:focus,
-.add:focus {
+.toggle:focus,
+.file:focus {
   outline: none;
 }

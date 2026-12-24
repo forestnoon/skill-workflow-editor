@@ -1,7 +1,7 @@
 import { RESERVED_HEADINGS, type FileReference, type ReservedName } from './model';
 import { fieldBlock, readFields, type Field } from './fields';
-import { analyzeSkill, conditionOf, decode, inlineText } from './parse';
-import { contentOf, regionOf, wholeContentOf } from './region';
+import { analyzeSkill, conditionOf, decode, inlineText, type Section } from './parse';
+import { contentOf, normalize, regionOf, wholeContentOf } from './region';
 
 export interface ConnectorForm {
   /** 条件なしの場合は空文字。 */
@@ -9,10 +9,20 @@ export interface ConnectorForm {
   to: string;
 }
 
+/** ステップの内容に書かれたH3。 */
+export interface DetailForm {
+  title: string;
+  /** 内容の中での、見出しの行の先頭の位置。 */
+  offset: number;
+  /** ファイル内での行。0始まり。 */
+  line: number;
+}
+
 export interface StepForm {
   id: string;
   title: string;
   content: string;
+  details: DetailForm[];
   /** 末尾のリストにあり、フォームで編集できる進み先。 */
   connectors: ConnectorForm[];
   /** 内容の文章に書かれた進み先。 */
@@ -63,6 +73,7 @@ export function readForm(source: string): SkillForm {
         id: step.id,
         title: step.title,
         content: contentOf(source, section),
+        details: detailsOf(source, section),
         connectors,
         inlineConnectors,
         incoming: doc.edges
@@ -72,4 +83,17 @@ export function readForm(source: string): SkillForm {
       };
     }),
   };
+}
+
+function detailsOf(source: string, section: Section): DetailForm[] {
+  const { content } = regionOf(source, section);
+  if (!content) return [];
+  return section.body.flatMap((node) => {
+    if (node.type !== 'heading' || node.depth !== 3) return [];
+    const { start, end } = node.position!;
+    // 内容は改行や先頭の空行を整えて表示するため、同じ整え方をした文字数で数える。
+    const until = normalize(source.slice(content.start, end.offset)).length;
+    const offset = until - normalize(source.slice(start.offset, end.offset)).length;
+    return [{ title: inlineText(node), offset, line: start.line - 1 }];
+  });
 }

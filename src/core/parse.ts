@@ -1,10 +1,11 @@
 import GithubSlugger from 'github-slugger';
-import type { Heading, Nodes, Paragraph, Root, RootContent } from 'mdast';
+import type { Heading, Nodes, Root, RootContent } from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { frontmatterFromMarkdown } from 'mdast-util-frontmatter';
 import { toString } from 'mdast-util-to-string';
 import { frontmatter } from 'micromark-extension-frontmatter';
 import { parse as parseYaml } from 'yaml';
+import { stepContent } from './content';
 import {
   END_ID,
   END_TITLE,
@@ -83,7 +84,7 @@ export function analyzeSkill(source: string): Analysis {
     steps.push({
       id,
       title: inlineText(heading),
-      summary: summarize(body),
+      ...stepContent(source, section, definitions),
       references: section.references,
       range: rangeOf(heading),
     });
@@ -226,35 +227,19 @@ function isFilePath(url: string): boolean {
   return !url.startsWith('#') && !url.startsWith('//') && !/^[a-z][a-z\d+.-]*:/i.test(url);
 }
 
+/** リンク先がファイルなら、その相対パス。 */
+export function filePathOf(url: string): string | undefined {
+  return isFilePath(url) ? normalizePath(decode(url.replace(/[?#].*$/, ''))) : undefined;
+}
+
 function toFileReference({ label, url, range }: Link): FileReference {
-  const path = normalizePath(decode(url.replace(/[?#].*$/, '')));
+  const path = filePathOf(url)!;
   return { label: label || path, path, range };
 }
 
 /** `./a.md`と`a.md`を同じ資料として扱えるように揃える。 */
 export function normalizePath(path: string): string {
   return path.replace(/^(?:\.\/+)+(?=.)/, '').replace(/\/(?:\.\/+)+/g, '/');
-}
-
-/** 最初の段落を説明文とする。箇条書きから始まる場合は、その項目を並べる。 */
-function summarize(body: RootContent[]): string {
-  for (const node of body) {
-    if (node.type === 'paragraph' && isProse(node)) return inlineText(node);
-    if (node.type !== 'list') continue;
-    const items = node.children.flatMap(({ children: [first] }) => (first?.type === 'paragraph' && isProse(first) ? [first] : []));
-    const start = node.start ?? 1;
-    if (items.length) {
-      return items.map((item, index) => `${node.ordered ? `${start + index}. ` : '・'}${inlineText(item)}`).join(' ');
-    }
-  }
-  return '';
-}
-
-/** リンクだけの文章、「参照：」とリンクだけの文章、進み先は、説明文としては採らない。 */
-function isProse({ children }: Paragraph): boolean {
-  if (children.some((child) => child.type === 'link' && child.url.startsWith('#') && children.at(-1) === child)) return false;
-  const rest = children.filter((child) => child.type !== 'link').map((child) => toString(child));
-  return !/^(\S{0,10}[：:])?$/.test(rest.join('').trim());
 }
 
 function toItems(node: RootContent, next?: RootContent): ReservedItem[] {

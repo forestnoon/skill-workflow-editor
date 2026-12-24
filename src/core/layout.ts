@@ -1,13 +1,11 @@
 import dagre from '@dagrejs/dagre';
+import { FONT, LINE_HEIGHT, layoutCard, type StepNode } from './card';
 import { checkSkill } from './check';
-import { END_ID, END_TITLE, type FileReference, type ReservedItem, type ReservedName, type SkillDocument, type Step } from './model';
+import { END_ID, END_TITLE, type ReservedItem, type ReservedName, type SkillDocument } from './model';
 import { orderByDocument } from './order';
 import { measure, wrap } from './text';
 
-export const FONT = { title: 20, step: 14, body: 12, label: 12, panel: 12 } as const;
-export const LINE_HEIGHT = 1.5;
-export const START_ID = '#start';
-export const CARD = { width: 260, padX: 16, padY: 14, gap: 6 } as const;
+const START_ID = '#start';
 export const PANEL = { padX: 16, padY: 12, gap: 12 } as const;
 
 const MARGIN = 24;
@@ -15,9 +13,6 @@ const MIN_WIDTH = 440;
 const SECTION_GAP = 28;
 const LABEL_MAX_WIDTH = 170;
 const MAX_PANEL_ITEMS = 6;
-const MAX_REFERENCES = 5;
-/** 資料名の前に置くアイコンの幅。 */
-export const REFERENCE_INDENT = 16;
 
 export interface Point {
   x: number;
@@ -28,15 +23,6 @@ export interface Point {
 export interface Box extends Point {
   width: number;
   height: number;
-}
-
-export interface StepNode extends Box {
-  step: Step;
-  title: string[];
-  summary: string[];
-  references: string[];
-  /** つながりが足りないことを、カードの上でも知らせる一言。 */
-  notice?: string;
 }
 
 export interface TerminalNode extends Box {
@@ -58,8 +44,12 @@ export interface PanelLine {
 }
 
 export interface Panel extends Box {
+  id: string;
   heading: string;
   lines: PanelLine[];
+  /** 開閉ボタンの印の中心。省いた項目がない枠には置かない。 */
+  toggle?: Point;
+  open: boolean;
 }
 
 export interface Layout {
@@ -85,15 +75,18 @@ const NOTICES: Record<string, string> = {
   'missing-condition': '条件が書かれていません',
 };
 
-export function layoutSkill(doc: SkillDocument): Layout {
-  const flow = layoutFlow(doc);
+/** 開いているカードと枠のID。予約見出しの枠は、ステップのIDと重ならないよう「#」を付けて表す。 */
+export type OpenIds = ReadonlySet<string>;
+
+export function layoutSkill(doc: SkillDocument, opened: OpenIds = new Set()): Layout {
+  const flow = layoutFlow(doc, opened);
   const inner = Math.max(MIN_WIDTH, flow.width);
   const panels: Panel[] = [];
   let y = MARGIN;
 
   let title: Layout['title'];
   if (doc.title) {
-    const lines = wrap(doc.title, inner, FONT.title, 2);
+    const lines = wrap(doc.title, inner, FONT.title);
     title = { x: MARGIN, y, lines };
     y += lines.length * FONT.title * LINE_HEIGHT + 12;
   }
@@ -101,9 +94,13 @@ export function layoutSkill(doc: SkillDocument): Layout {
   const addPanel = (name: ReservedName) => {
     const items = doc.reserved.filter((section) => section.name === name).flatMap((section) => section.items);
     if (!items.length) return;
-    const lines = panelLines(items, inner - PANEL.padX * 2);
+    const id = `#${name}`;
+    const expandable = items.filter((item) => item.kind !== 'heading').length > MAX_PANEL_ITEMS;
+    const open = expandable && opened.has(id);
+    const lines = panelLines(items, inner - PANEL.padX * 2, open);
     const height = PANEL.padY * 2 + (lines.length + 1) * FONT.panel * LINE_HEIGHT + 4;
-    panels.push({ x: MARGIN, y, width: inner, height, heading: PANEL_HEADINGS[name], lines });
+    const toggle = expandable ? { x: MARGIN + inner - PANEL.padX - 4, y: y + PANEL.padY + (FONT.panel * LINE_HEIGHT) / 2 } : undefined;
+    panels.push({ x: MARGIN, y, width: inner, height, id, heading: PANEL_HEADINGS[name], lines, toggle, open });
     y += height + PANEL.gap;
   };
 
@@ -144,7 +141,7 @@ interface Flow {
   edges: EdgePath[];
 }
 
-function layoutFlow(doc: SkillDocument): Flow {
+function layoutFlow(doc: SkillDocument, opened: OpenIds): Flow {
   const first = doc.steps[0];
   if (!first) return { width: 0, height: 0, steps: [], terminals: [], edges: [] };
 
@@ -167,7 +164,7 @@ function layoutFlow(doc: SkillDocument): Flow {
   }
   const steps = new Map<string, StepNode>();
   for (const step of doc.steps) {
-    const node = measureStep(step, notices.get(step.id));
+    const node = layoutCard(step, opened.has(step.id), notices.get(step.id));
     steps.set(step.id, node);
     graph.setNode(step.id, { width: node.width, height: node.height });
   }
@@ -175,7 +172,7 @@ function layoutFlow(doc: SkillDocument): Flow {
 
   const order = new Map(doc.steps.map((step, index) => [step.id, index]));
   const edges = [{ from: START_ID, to: first.id, label: '' }, ...doc.edges].map((edge, index) => {
-    const lines = edge.label ? wrap(edge.label, LABEL_MAX_WIDTH, FONT.label, 3) : [];
+    const lines = edge.label ? wrap(edge.label, LABEL_MAX_WIDTH, FONT.label) : [];
     const width = lines.length ? Math.max(...lines.map((line) => measure(line, FONT.label))) + 12 : 0;
     const height = lines.length ? lines.length * FONT.label * LINE_HEIGHT + 4 : 0;
     graph.setEdge(edge.from, edge.to, { width, height, labelpos: 'c' }, String(index));
@@ -276,37 +273,14 @@ function loopPoints(node: Box, x: number): Point[] {
   ];
 }
 
-function measureStep(step: Step, notice: string | undefined): StepNode {
-  const inner = CARD.width - CARD.padX * 2;
-  const title = wrap(step.title, inner, FONT.step, 2);
-  const summary = wrap(step.summary, inner, FONT.body, 2);
-  const files = step.references.filter(({ path }, index, all) => all.findIndex((other) => other.path === path) === index);
-  const references = files.slice(0, MAX_REFERENCES).map((file) => referenceLabel(file, inner - REFERENCE_INDENT));
-  if (files.length > MAX_REFERENCES) references[MAX_REFERENCES - 1] = `ほか${files.length - MAX_REFERENCES + 1}件`;
-
-  const height =
-    CARD.padY * 2 +
-    title.length * FONT.step * LINE_HEIGHT +
-    (summary.length ? CARD.gap + summary.length * FONT.body * LINE_HEIGHT : 0) +
-    (references.length ? CARD.gap + references.length * FONT.body * LINE_HEIGHT : 0) +
-    (notice ? CARD.gap + FONT.body * LINE_HEIGHT : 0);
-  return { x: 0, y: 0, width: CARD.width, height, step, title, summary, references, notice };
-}
-
-/** パスが長いときは、フォルダーを省いてファイル名を残す。 */
-function referenceLabel({ label, path }: FileReference, width: number): string {
-  const long = label === path && measure(label, FONT.body) > width;
-  return wrap(long ? label.replace(/^.*\/(?=.)/, '…/') : label, width, FONT.body, 1)[0] ?? '';
-}
-
 /** 小見出しは件数に数えない。途中で省くときは、項目のない小見出しを最後に残さない。 */
-function panelLines(items: ReservedItem[], width: number): PanelLine[] {
+function panelLines(items: ReservedItem[], width: number, open: boolean): PanelLine[] {
   const entries = items.filter((item) => item.kind !== 'heading');
-  const omitted = entries.length > MAX_PANEL_ITEMS ? entries.length - (MAX_PANEL_ITEMS - 1) : 0;
+  const omitted = !open && entries.length > MAX_PANEL_ITEMS ? entries.length - (MAX_PANEL_ITEMS - 1) : 0;
   const shown = omitted ? items.slice(0, items.indexOf(entries[MAX_PANEL_ITEMS - 2]!) + 1) : items;
   const lines = shown.flatMap(({ text, kind }) => {
-    if (kind === 'heading') return wrap(text, width, FONT.panel, 2).map((line) => ({ text: line, heading: true }));
-    return wrap(kind === 'nested' ? `– ${text}` : text, width - FONT.panel, FONT.panel, 2).map((line, index) => ({
+    if (kind === 'heading') return wrap(text, width, FONT.panel).map((line) => ({ text: line, heading: true }));
+    return wrap(kind === 'nested' ? `– ${text}` : text, width - FONT.panel, FONT.panel).map((line, index) => ({
       text: `${index || kind === 'nested' ? '　' : '・'}${line}`,
       heading: false,
     }));

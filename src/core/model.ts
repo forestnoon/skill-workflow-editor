@@ -15,12 +15,40 @@ export interface FileReference {
   range: Range;
 }
 
-export interface Step {
+/** 書式つきの文章の一部。 */
+export interface Run {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  code?: boolean;
+  link?: boolean;
+  /** SKILL.mdからの相対パスで表す、リンク先のファイル。 */
+  file?: string;
+}
+
+/** depthは字下げの深さ。箇条書きの項目では、記号の分だけ1つ深くなる。 */
+export type Block =
+  | { kind: 'text'; runs: Run[]; depth: number; marker?: string }
+  | { kind: 'code'; lines: string[]; depth: number };
+
+/** ステップの中の、H3とその内容。 */
+export interface Detail {
+  title: Run[];
+  blocks: Block[];
+}
+
+export interface StepContent {
+  /** 閉じたカードにも表示する、最初の段落か箇条書き。 */
+  summary: Block[];
+  /** 最初のH3より前の内容。 */
+  content: Block[];
+  details: Detail[];
+}
+
+export interface Step extends StepContent {
   /** GitHubが見出しから生成するアンカーと同じ値。 */
   id: string;
   title: string;
-  /** カードに表示する、本文の最初の段落。 */
-  summary: string;
   references: FileReference[];
   /** 見出しの範囲。 */
   range: Range;

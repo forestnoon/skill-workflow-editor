@@ -24,7 +24,7 @@
       "activitybar": [
         {
           "id": "markdownSkillFramework",
-          "title": "Skill",
+          "title": "Skillエディター",
           "icon": "media/icon.svg"
         }
       ]
@@ -34,7 +34,7 @@
         {
           "id": "markdownSkillFramework.form",
           "type": "webview",
-          "name": "構成"
+          "name": "Skillエディター"
         }
       ]
     },

@@ -1,12 +1,16 @@
-import { CARD, FONT, LINE_HEIGHT, PANEL, REFERENCE_INDENT, START_ID, layoutSkill, type Box, type EdgePath, type Point, type StepNode } from './layout';
-import type { SkillDocument } from './model';
+import { FILE_INDENT, FONT, LINE_HEIGHT, TOGGLE_LABEL, type Shape, type StepNode } from './card';
+import { PANEL, layoutSkill, type Box, type EdgePath, type OpenIds, type Point } from './layout';
+import type { Run, SkillDocument } from './model';
+import { measure } from './text';
 
 export type Theme = 'light' | 'dark';
 
 export interface RenderOptions {
   theme?: Theme;
-  /** プレビュー用に、カードを選択できるようにし、追加ボタンを付ける。 */
+  /** プレビュー用に、カードを選択できるようにし、開閉のボタンを付ける。 */
   interactive?: boolean;
+  /** 中身をすべて見せるカードと枠のID。指定しなければ、すべて閉じて描く。 */
+  open?: OpenIds;
 }
 
 const PALETTES = {
@@ -15,6 +19,10 @@ const PALETTES = {
     card: '#ffffff',
     cardBorder: '#8a94a3',
     panel: '#f3f5f8',
+    code: '#eef1f5',
+    codeText: '#7a2e5d',
+    detail: '#f8f9fb',
+    detailBorder: '#cfd6df',
     text: '#1c2430',
     muted: '#556070',
     line: '#6b7686',
@@ -29,6 +37,10 @@ const PALETTES = {
     card: '#2a2c31',
     cardBorder: '#6d7683',
     panel: '#25272b',
+    code: '#1e1f22',
+    codeText: '#e0a3c8',
+    detail: '#313439',
+    detailBorder: '#4b5059',
     text: '#eceef1',
     muted: '#b0b7c1',
     line: '#949dab',
@@ -42,6 +54,7 @@ const PALETTES = {
 
 type Palette = (typeof PALETTES)[Theme];
 
+const CODE_FONT = "Consolas, Menlo, 'DejaVu Sans Mono', 'Yu Gothic UI', 'Hiragino Sans', 'Noto Sans JP', monospace";
 const FONT_FAMILY = "'Segoe UI', 'Yu Gothic UI', 'Hiragino Sans', 'Noto Sans JP', 'Noto Sans CJK JP', sans-serif";
 
 /**
@@ -49,9 +62,9 @@ const FONT_FAMILY = "'Segoe UI', 'Yu Gothic UI', 'Hiragino Sans', 'Noto Sans JP'
  * スタイルシート、スクリプト、外部リソースは使わない。
  */
 export function renderSvg(doc: SkillDocument, options: RenderOptions = {}): string {
-  const { theme = 'light', interactive = false } = options;
+  const { theme = 'light', interactive = false, open } = options;
   const colors = PALETTES[theme];
-  const layout = layoutSkill(doc);
+  const layout = layoutSkill(doc, open);
   const name = doc.title || 'Skill';
 
   const parts = [
@@ -88,7 +101,7 @@ export function renderSvg(doc: SkillDocument, options: RenderOptions = {}): stri
     );
   }
 
-  parts.push(...layout.steps.map((node) => stepCard(node, colors, interactive)));
+  for (const node of layout.steps) parts.push(...stepCard(node, colors, interactive));
 
   // 線が重なっても条件を読めるよう、ラベルは最後に描く。
   for (const { label, back } of layout.edges) {
@@ -100,59 +113,83 @@ export function renderSvg(doc: SkillDocument, options: RenderOptions = {}): stri
   }
 
   if (interactive) {
-    for (const node of layout.terminals) {
-      if (node.id === START_ID) parts.push(addButton(node, node.id, '先頭にステップを追加', colors));
+    for (const { id, heading, toggle, open } of layout.panels) {
+      if (toggle) parts.push(toggleButton(toggle, id, heading, open, colors));
     }
-    parts.push(...layout.steps.map((node) => addButton(node, node.step.id, `「${node.step.title}」の次にステップを追加`, colors)));
   }
 
   parts.push('</svg>');
   return parts.join('\n');
 }
 
-function stepCard(node: StepNode, colors: Palette, interactive: boolean): string {
-  const x = node.x + CARD.padX;
-  let y = node.y + CARD.padY;
+function stepCard(node: StepNode, colors: Palette, interactive: boolean): string[] {
   const parts = [rect(node, 6, colors.card, node.notice ? colors.notice : colors.cardBorder)];
+  /** カードを選ぶ操作と混ざらないよう、カードの外に重ねる。 */
+  const controls: string[] = [];
 
-  parts.push(text(node.title, x, y, FONT.step, colors.text, { bold: true }));
-  y += node.title.length * FONT.step * LINE_HEIGHT;
-
-  if (node.summary.length) {
-    y += CARD.gap;
-    parts.push(text(node.summary, x, y, FONT.body, colors.muted));
-    y += node.summary.length * FONT.body * LINE_HEIGHT;
+  for (const shape of node.shapes) {
+    const placed = { ...shape, x: node.x + shape.x, y: node.y + shape.y } as Shape;
+    if (placed.kind === 'text') parts.push(richText(placed, colors, interactive));
+    else if (placed.kind === 'code') parts.push(rect(placed, 4, colors.code));
+    else if (placed.kind === 'detail') parts.push(rect(placed, 4, colors.detail, colors.detailBorder));
+    else (interactive ? controls : parts).push(fileLink(placed, colors, interactive));
   }
 
-  if (node.references.length) {
-    y += CARD.gap;
-    node.references.forEach((_, index) => {
-      const top = y + index * FONT.body * LINE_HEIGHT + 3;
-      parts.push(
-        `<path d="M${num(x)} ${num(top)}h6l3 3v8h-9z" fill="none" stroke="${colors.link}" stroke-linejoin="round"/>`,
-      );
-    });
-    parts.push(text(node.references, x + REFERENCE_INDENT, y, FONT.body, colors.link));
-    y += node.references.length * FONT.body * LINE_HEIGHT;
+  const { id, title } = node.step;
+  if (node.toggle) {
+    const center = { x: node.x + node.toggle.x, y: node.y + node.toggle.y };
+    if (interactive) controls.push(toggleButton(center, id, title, node.open, colors));
   }
-
-  if (node.notice) parts.push(text([node.notice], x, y + CARD.gap, FONT.body, colors.notice, { bold: true }));
-
   const attributes = interactive
-    ? ` class="step" data-id="${escape(node.step.id)}" role="button" tabindex="0" aria-label="${escape(node.step.title)}"`
+    ? ` class="step" data-id="${escape(id)}" role="button" tabindex="0" aria-label="${escape(title)}"`
     : '';
-  return `<g${attributes}>${parts.join('')}</g>`;
+  return [`<g${attributes}>${parts.join('')}</g>`, ...controls];
 }
 
-/** カードの右上の角に重ねる「+」ボタン。 */
-function addButton(box: Box, id: string, label: string, colors: Palette): string {
-  const x = num(box.x + box.width - 3);
-  const y = num(box.y + 3);
+/** 書式の違う文章を、1行に続けて描く。幅はフォントによって変わるため、位置は行の先頭だけを決める。 */
+function richText({ x, y, size, runs, tone }: Shape & { kind: 'text' }, colors: Palette, interactive: boolean): string {
+  const spans = runs.map((run) => {
+    const attributes =
+      (run.bold ? ' font-weight="600"' : '') +
+      (run.italic ? ' font-style="italic"' : '') +
+      (run.code ? ` font-family="${CODE_FONT}"` : '');
+    const color = run.link ? colors.link : run.code && tone !== 'text' ? colors.codeText : run.bold && tone === 'muted' ? colors.text : undefined;
+    const open = interactive && run.file !== undefined;
+    return (
+      `<tspan${attributes}${color ? ` fill="${color}"` : ''}${open ? ` class="file" data-file="${escape(run.file!)}"` : ''}>` +
+      `${open ? `<title>${escape(run.file!)}</title>` : ''}${escape(spaces(run))}</tspan>`
+    );
+  });
+  return `<text x="${num(x)}" y="${num(y + size * 1.1)}" font-size="${size}" fill="${colors[tone]}">${spans.join('')}</text>`;
+}
+
+/** SVGでは続いた空白が詰められるため、コードの字下げが残るように置き換える。 */
+function spaces({ text, code }: Run): string {
+  return code ? text.replace(/ /g, '\u00a0') : text;
+}
+
+function fileLink({ x, y, width, height, label, path }: Shape & { kind: 'file' }, colors: Palette, interactive: boolean): string {
+  const content =
+    `<path d="M${num(x)} ${num(y + 3)}h6l3 3v8h-9z" fill="none" stroke="${colors.link}" stroke-linejoin="round"/>` +
+    text([label], x + FILE_INDENT, y, FONT.body, colors.link);
+  if (!interactive) return content;
   return (
-    `<g class="add" data-add="${escape(id)}" role="button" tabindex="0" aria-label="${escape(label)}">` +
-    `<title>${escape(label)}</title>` +
-    `<circle cx="${x}" cy="${y}" r="10" fill="${colors.background}" stroke="${colors.link}"/>` +
-    `<path d="M${x} ${y}m-5 0h10m-5 -5v10" stroke="${colors.link}" stroke-width="1.5" fill="none"/></g>`
+    `<g class="file" data-file="${escape(path)}" role="link" tabindex="0" aria-label="${escape(path)}を開く">` +
+    `<title>${escape(path)}</title>${rect({ x, y, width, height }, 2, 'transparent')}${content}</g>`
+  );
+}
+
+/** 閉じているときは右向き、開いているときは下向きの印にする。 */
+function toggleButton({ x, y }: Point, id: string, name: string, open: boolean, colors: Palette): string {
+  const label = `「${name}」の${open ? '詳細を閉じる' : '詳細を見る'}`;
+  const caption = TOGGLE_LABEL[open ? 'open' : 'closed'];
+  const width = measure(caption, FONT.body);
+  const arrow = open ? 'm-4 -2l4 4l4 -4' : 'm-2 -4l4 4l-4 4';
+  return (
+    `<g class="toggle" data-toggle="${escape(id)}" role="button" tabindex="0" aria-expanded="${open}" aria-label="${escape(label)}">` +
+    `<title>${escape(label)}</title>${rect({ x: x - 14 - width, y: y - 11, width: width + 24, height: 22 }, 4, 'transparent')}` +
+    text([caption], x - 9 - width / 2, y - (FONT.body * LINE_HEIGHT) / 2, FONT.body, colors.link, { center: true }) +
+    `<path d="M${num(x)} ${num(y)}${arrow}" stroke="${colors.link}" stroke-width="1.5" fill="none"/></g>`
   );
 }
 

@@ -8,8 +8,9 @@ type WebviewMessage =
   | { type: 'ready' }
   | { type: 'reveal'; line: number }
   | { type: 'selectStep'; id: string }
-  | { type: 'addStep'; after: string }
   | { type: 'connectInOrder' }
+  | { type: 'open'; ids: string[]; open: boolean }
+  | { type: 'openFile'; path: string }
   | { type: 'png'; id: number; data?: ArrayBuffer; error?: string };
 
 interface PngRequest {
@@ -22,8 +23,6 @@ interface PngRequest {
 export interface PreviewHandlers {
   onActive(): void;
   onSelectStep(id: string): void;
-  /** afterは、その次にステップを加えるカード。先頭の場合は開始のID。 */
-  onAddStep(after: string): void;
   onConnectInOrder(): void;
 }
 
@@ -35,6 +34,8 @@ export class SkillPreview {
   private timer: NodeJS.Timeout | undefined;
   private ready = false;
   private highlighted: string | undefined;
+  /** 開いているカードと枠のID。 */
+  private readonly opened = new Set<string>();
   private nextRequestId = 0;
   private readonly pngRequests = new Map<number, PngRequest>();
 
@@ -64,10 +65,13 @@ export class SkillPreview {
           void this.revealLine(message.line);
         } else if (message.type === 'selectStep') {
           this.handlers.onSelectStep(message.id);
-        } else if (message.type === 'addStep') {
-          this.handlers.onAddStep(message.after);
         } else if (message.type === 'connectInOrder') {
           this.handlers.onConnectInOrder();
+        } else if (message.type === 'open') {
+          for (const id of message.ids) message.open ? this.opened.add(id) : this.opened.delete(id);
+          this.update();
+        } else if (message.type === 'openFile') {
+          void this.openFile(message.path);
         } else {
           this.receivePng(message.id, message.data, message.error);
         }
@@ -167,18 +171,37 @@ export class SkillPreview {
     void this.panel.webview.postMessage({
       type: 'update',
       step: this.highlighted,
-      svg: renderSvg(doc, { theme: currentTheme(), interactive: true }),
+      svg: renderSvg(doc, { theme: currentTheme(), interactive: true, open: this.opened }),
       problems: problems.map(({ code, severity, message, range }) => ({ code, severity, message, line: range.start.line })),
     });
   }
 
+  /** 図の横のエディタに、カードに書かれた資料を開く。 */
+  private async openFile(path: string): Promise<void> {
+    if (this.uri.scheme === 'untitled') {
+      void vscode.window.showWarningMessage('資料を開く前に、SKILL.mdを保存してください。');
+      return;
+    }
+    const target = vscode.Uri.joinPath(this.uri, '..', path);
+    try {
+      const { type } = await vscode.workspace.fs.stat(target);
+      if (type & vscode.FileType.Directory) await vscode.commands.executeCommand('revealInExplorer', target);
+      else await vscode.commands.executeCommand('vscode.open', target, { viewColumn: this.editorColumn() });
+    } catch {
+      void vscode.window.showWarningMessage(`「${path}」を開けませんでした。ファイルがあるか確認してください。`);
+    }
+  }
+
+  private editorColumn(): vscode.ViewColumn {
+    const uri = this.uri.toString();
+    const visible = vscode.window.visibleTextEditors.find((editor) => editor.document.uri.toString() === uri);
+    return visible?.viewColumn ?? vscode.ViewColumn.One;
+  }
+
   private async revealLine(line: number): Promise<void> {
-    const visible = vscode.window.visibleTextEditors.find(
-      (editor) => editor.document.uri.toString() === this.uri.toString(),
-    );
     const position = new vscode.Position(line, 0);
     const editor = await vscode.window.showTextDocument(this.uri, {
-      viewColumn: visible?.viewColumn ?? vscode.ViewColumn.One,
+      viewColumn: this.editorColumn(),
       selection: new vscode.Range(position, position),
     });
     editor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
@@ -223,6 +246,7 @@ function html(webview: vscode.Webview, media: vscode.Uri): string {
 <body>
   <header>
     <section id="problems" aria-live="polite"></section>
+    <button id="open-all" hidden></button>
   </header>
   <main id="diagram"></main>
   <script src="${file('preview.js')}"></script>

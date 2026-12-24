@@ -25,6 +25,7 @@
 
   let state;
   let shownKey;
+  let shownSelection;
   /** 表示中のフォームを、最新の値に合わせる関数。 */
   let syncers = [];
   let sequence = 0;
@@ -71,14 +72,33 @@
       shownKey = state.key;
       syncers = [];
       form.replaceChildren(...buildForm());
-      window.scrollTo(0, 0);
+      form.scrollTop = 0;
     }
     syncers.forEach((sync) => sync());
-    if (state.focusTitle) {
+    if (typeof state.focus === 'number') showDetail(state.focus);
+    if (state.focus === 'title') {
       const title = form.querySelector('input');
       title?.focus();
       title?.select();
     }
+  }
+
+  /** 内容の欄を、選んだH3が上に来る位置まで送る。 */
+  function showDetail(index) {
+    const detail = currentStep()?.details[index];
+    const input = form.querySelector('textarea');
+    if (!detail || !input) return;
+    // 欄の中での高さは直接調べられないため、見出しの前までの文章だけを入れて測る。
+    const { value } = input;
+    input.value = value.slice(0, detail.offset) + '#';
+    fitHeight(input);
+    const line = parseFloat(getComputedStyle(input).lineHeight) || 18;
+    const height = input.offsetHeight - line;
+    input.value = value;
+    fitHeight(input);
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(detail.offset, detail.offset);
+    form.scrollTop += input.getBoundingClientRect().top - form.getBoundingClientRect().top + height - line;
   }
 
   // ---- 構成の一覧 ----
@@ -107,14 +127,27 @@
         'ol',
         {},
         state.form.steps.map((step, index) =>
-          h('li', {}, [item({ kind: 'step', id: step.id }, `${index + 1}. ${step.title}`)]),
+          h('li', {}, [
+            item({ kind: 'step', id: step.id }, `${index + 1}. ${step.title}`),
+            ...(step.details.length ? [h('ul', {}, step.details.map((detail, order) => h('li', {}, [detailItem(step.id, detail.title, order)])))] : []),
+          ]),
         ),
       ),
       section('notes'),
       section('examples'),
       section('references'),
     );
-    if (focused) outline.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus();
+    if (focused) outline.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+    const key = JSON.stringify(state.selection);
+    if (key !== shownSelection) outline.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
+    shownSelection = key;
+  }
+
+  /** H3はステップの一部のため、選ぶとステップを開き、内容のその場所へ移る。 */
+  function detailItem(id, title, order) {
+    const button = h('button', { className: 'item detail', textContent: title, title, dataset: { focus: `${id}#${order}` } });
+    button.addEventListener('click', () => post({ type: 'select', selection: { kind: 'step', id }, detail: order }));
+    return button;
   }
 
   function item(selection, label, { missing = false } = {}) {
