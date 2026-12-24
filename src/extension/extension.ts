@@ -55,6 +55,8 @@ export function activate(context: vscode.ExtensionContext): void {
     return undefined;
   };
 
+  const zoom = (direction: 1 | -1 | 0) => () => [...previews.values()].find((preview) => preview.active)?.zoom(direction);
+
   const exportAs = (format: ExportFormat) => async () => {
     const document = await currentDocument();
     if (document) await exportDiagram(document, format, () => openPreview(document));
@@ -81,6 +83,9 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     vscode.commands.registerCommand('markdownSkillFramework.exportSvg', exportAs('svg')),
     vscode.commands.registerCommand('markdownSkillFramework.exportPng', exportAs('png')),
+    vscode.commands.registerCommand('markdownSkillFramework.zoomIn', zoom(1)),
+    vscode.commands.registerCommand('markdownSkillFramework.zoomOut', zoom(-1)),
+    vscode.commands.registerCommand('markdownSkillFramework.zoomReset', zoom(0)),
     { dispose: () => previews.forEach((preview) => preview.dispose()) },
   );
   [...vscode.window.visibleTextEditors, vscode.window.activeTextEditor].forEach(follow);

@@ -141,6 +141,11 @@ export class SkillPreview {
     this.panel.reveal(undefined, true);
   }
 
+  /** 1なら1段階拡大、-1なら縮小し、0なら元の大きさに戻す。 */
+  zoom(direction: 1 | -1 | 0): void {
+    void this.panel.webview.postMessage({ type: 'zoom', direction });
+  }
+
   dispose(): void {
     this.panel.dispose();
   }
@@ -212,6 +217,7 @@ function toDiagnostic(problem: Problem): vscode.Diagnostic {
 
 function html(webview: vscode.Webview, media: vscode.Uri): string {
   const file = (name: string) => webview.asWebviewUri(vscode.Uri.joinPath(media, name)).toString();
+  const modifier = process.platform === 'darwin' ? 'Cmd' : 'Ctrl';
   const csp = `default-src 'none'; style-src ${webview.cspSource}; img-src blob:; script-src ${webview.cspSource};`;
   return `<!DOCTYPE html>
 <html lang="ja">
@@ -225,6 +231,11 @@ function html(webview: vscode.Webview, media: vscode.Uri): string {
 <body>
   <header>
     <section id="problems" aria-live="polite"></section>
+    <div id="zoom" role="group" aria-label="図の大きさ">
+      <button data-zoom="-1" title="縮小（${modifier}+-）" aria-label="縮小">－</button>
+      <button data-zoom="0" id="zoom-level" title="元の大きさに戻す（${modifier}+0）"></button>
+      <button data-zoom="1" title="拡大（${modifier}++）" aria-label="拡大">＋</button>
+    </div>
     <button id="open-all" hidden></button>
   </header>
   <main id="diagram"></main>

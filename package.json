@@ -62,6 +62,71 @@
         "title": "ワークフロー図をPNGで書き出す",
         "shortTitle": "PNGで書き出す",
         "category": "Skill"
+      },
+      {
+        "command": "markdownSkillFramework.zoomIn",
+        "title": "ワークフロー図を拡大する",
+        "category": "Skill"
+      },
+      {
+        "command": "markdownSkillFramework.zoomOut",
+        "title": "ワークフロー図を縮小する",
+        "category": "Skill"
+      },
+      {
+        "command": "markdownSkillFramework.zoomReset",
+        "title": "ワークフロー図を元の大きさに戻す",
+        "category": "Skill"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "markdownSkillFramework.zoomIn",
+        "key": "ctrl+=",
+        "mac": "cmd+=",
+        "when": "activeWebviewPanelId == 'markdownSkillFramework.preview' && !panelFocus"
+      },
+      {
+        "command": "markdownSkillFramework.zoomIn",
+        "key": "ctrl+shift+=",
+        "mac": "cmd+shift+=",
+        "when": "activeWebviewPanelId == 'markdownSkillFramework.preview' && !panelFocus"
+      },
+      {
+        "command": "markdownSkillFramework.zoomIn",
+        "key": "ctrl+numpad_add",
+        "mac": "cmd+numpad_add",
+        "when": "activeWebviewPanelId == 'markdownSkillFramework.preview' && !panelFocus"
+      },
+      {
+        "command": "markdownSkillFramework.zoomOut",
+        "key": "ctrl+-",
+        "mac": "cmd+-",
+        "when": "activeWebviewPanelId == 'markdownSkillFramework.preview' && !panelFocus"
+      },
+      {
+        "command": "markdownSkillFramework.zoomOut",
+        "key": "ctrl+shift+-",
+        "mac": "cmd+shift+-",
+        "when": "activeWebviewPanelId == 'markdownSkillFramework.preview' && !panelFocus"
+      },
+      {
+        "command": "markdownSkillFramework.zoomOut",
+        "key": "ctrl+numpad_subtract",
+        "mac": "cmd+numpad_subtract",
+        "when": "activeWebviewPanelId == 'markdownSkillFramework.preview' && !panelFocus"
+      },
+      {
+        "command": "markdownSkillFramework.zoomReset",
+        "key": "ctrl+0",
+        "mac": "cmd+0",
+        "when": "activeWebviewPanelId == 'markdownSkillFramework.preview' && !panelFocus"
+      },
+      {
+        "command": "markdownSkillFramework.zoomReset",
+        "key": "ctrl+numpad0",
+        "mac": "cmd+numpad0",
+        "when": "activeWebviewPanelId == 'markdownSkillFramework.preview' && !panelFocus"
       }
     ],
     "menus": {
@@ -77,6 +142,18 @@
         {
           "command": "markdownSkillFramework.exportPng",
           "when": "editorLangId == markdown || editorLangId == skill || activeWebviewPanelId == 'markdownSkillFramework.preview'"
+        },
+        {
+          "command": "markdownSkillFramework.zoomIn",
+          "when": "activeWebviewPanelId == 'markdownSkillFramework.preview'"
+        },
+        {
+          "command": "markdownSkillFramework.zoomOut",
+          "when": "activeWebviewPanelId == 'markdownSkillFramework.preview'"
+        },
+        {
+          "command": "markdownSkillFramework.zoomReset",
+          "when": "activeWebviewPanelId == 'markdownSkillFramework.preview'"
         }
       ],
       "editor/title": [

@@ -60,6 +60,30 @@ header {
   text-decoration: underline;
 }
 
+#zoom {
+  display: flex;
+  flex: none;
+}
+
+#zoom button {
+  min-width: 28px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--vscode-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+
+#zoom button:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+#zoom #zoom-level {
+  min-width: 48px;
+}
+
 #open-all {
   flex: none;
   padding: 4px 10px;

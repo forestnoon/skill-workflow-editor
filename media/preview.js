@@ -6,12 +6,20 @@
   // 図をパネルの幅に合わせて縮める下限。これより狭いときは、文字が読めるよう横にスクロールさせる。
   const MIN_SCALE = 0.8;
 
+  /** 「＋」「－」で切り替える倍率。両端は、つまむ操作での限界でもある。 */
+  const ZOOM_STEPS = [0.1, 0.25, 0.33, 0.5, 0.67, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
+  /** 1回の操作で変える量の上限。マウスのホイールは、つまむ操作より大きな値を一度に送ってくる。 */
+  const MAX_WHEEL_DELTA = 25;
+
   const SEVERITIES = { error: 'エラー', warning: '警告' };
 
   const vscode = acquireVsCodeApi();
   const diagram = document.getElementById('diagram');
   const problems = document.getElementById('problems');
   const openAll = document.getElementById('open-all');
+  const zoomLevel = document.getElementById('zoom-level');
+  /** 図の倍率。undefinedなら、パネルの幅に合わせる。隠れて作り直されても残るよう、VS Codeに預ける。 */
+  let zoom = vscode.getState()?.zoom;
   let shown = false;
   /** 開閉したときに、画面の上で動かさないカード。 */
   let anchor;
@@ -31,6 +39,8 @@
     } else if (data.type === 'highlight') {
       highlight(data.step);
       diagram.querySelector('.step.selected')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    } else if (data.type === 'zoom') {
+      zoomBy(data.direction);
     } else if (data.type === 'png') {
       toPng(data.svg).then(
         (png) => vscode.postMessage({ type: 'png', id: data.id, data: png }),
@@ -63,12 +73,69 @@
   }
 
   function fitDiagram() {
-    const svg = diagram.querySelector('svg');
-    svg.style.minWidth = `${svg.width.baseVal.value * MIN_SCALE}px`;
+    applyZoom();
     // 横にはみ出す図でも、最初は最初のカードが見えるようにする。更新のときは見ていた位置を保つ。
     if (!shown) diagram.querySelector('.step')?.scrollIntoView({ block: 'nearest', inline: 'center' });
     shown = true;
   }
+
+  /** 属性に書かれた、倍率1のときの幅。 */
+  const naturalWidth = (svg) => svg.width.baseVal.value;
+  const currentZoom = (svg) => svg.getBoundingClientRect().width / naturalWidth(svg);
+
+  function applyZoom() {
+    const svg = diagram.querySelector('svg');
+    if (!svg) return;
+    const width = naturalWidth(svg);
+    svg.style.width = zoom ? `${width * zoom}px` : '';
+    svg.style.minWidth = zoom ? '' : `${width * MIN_SCALE}px`;
+    svg.style.maxWidth = zoom ? 'none' : '';
+    zoomLevel.textContent = `${Math.round(currentZoom(svg) * 100)}%`;
+  }
+
+  /** pointの下にあるものが、倍率を変えても同じ場所に見えるようにする。 */
+  function setZoom(value, point) {
+    const svg = diagram.querySelector('svg');
+    if (!svg) return;
+    const before = svg.getBoundingClientRect();
+    zoom = value && Math.min(Math.max(value, ZOOM_STEPS[0]), ZOOM_STEPS.at(-1));
+    vscode.setState({ zoom });
+    applyZoom();
+    const after = svg.getBoundingClientRect();
+    const scale = after.width / before.width;
+    diagram.scrollBy(after.left - point.x + (point.x - before.left) * scale, after.top - point.y + (point.y - before.top) * scale);
+  }
+
+  /** 1段階ずつ拡大（1）か縮小（-1）し、0なら元の大きさに戻す。 */
+  function zoomBy(direction) {
+    const svg = diagram.querySelector('svg');
+    if (!svg) return;
+    const { left, top } = diagram.getBoundingClientRect();
+    const center = { x: left + diagram.clientWidth / 2, y: top + diagram.clientHeight / 2 };
+    // 表示の端数で、同じ段階に留まらないようにする。
+    const now = currentZoom(svg);
+    if (direction > 0) setZoom(ZOOM_STEPS.find((step) => step > now + 0.005) ?? now, center);
+    else if (direction < 0) setZoom(ZOOM_STEPS.findLast((step) => step < now - 0.005) ?? now, center);
+    else setZoom(undefined, center);
+  }
+
+  // タッチパッドでつまむ操作は、Ctrlを押しながらのホイールとして届く。
+  diagram.addEventListener(
+    'wheel',
+    (event) => {
+      const svg = diagram.querySelector('svg');
+      if (!event.ctrlKey || !svg) return;
+      event.preventDefault();
+      const delta = Math.min(Math.max(event.deltaY, -MAX_WHEEL_DELTA), MAX_WHEEL_DELTA);
+      setZoom(currentZoom(svg) * Math.exp(-delta / 100), { x: event.clientX, y: event.clientY });
+    },
+    { passive: false },
+  );
+  document.getElementById('zoom').addEventListener('click', (event) => {
+    const direction = event.target.closest('button')?.dataset.zoom;
+    if (direction) zoomBy(Number(direction));
+  });
+  new ResizeObserver(applyZoom).observe(diagram);
 
   const toggleOf = (id) => diagram.querySelector(`.toggle[data-toggle="${CSS.escape(id)}"]`);
 
