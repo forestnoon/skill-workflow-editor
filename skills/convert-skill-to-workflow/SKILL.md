@@ -8,7 +8,6 @@ description: 既存のSKILL.mdを、手順と分岐がワークフロー図と�
 ## Overview
 
 - 書き直す対象のSKILL.mdの場所が分かっていること
-- 検査に使うNode.jsが入っていること
 
 ## 元のSkillを読む
 
@@ -53,13 +52,15 @@ frontmatterは変えない。文章は元の言語のままにし、指示、数
 
 ## 記法を検査する
 
-このSkillのフォルダーにあるスクリプトを実行する。ソースは読まなくてよい。
+このSkillのフォルダーにあるスクリプトを、場所をフルパスで指定して実行する。ソースは読まなくてよい。
 
 ```sh
-node scripts/check.cjs <書き直したSKILL.md> --original <元のSKILL.md>
+node <このSkillのフォルダー>/scripts/check.cjs <書き直したSKILL.md> --original <元のSKILL.md>
 ```
 
 実行：[scripts/check.cjs](scripts/check.cjs)
+
+Node.jsが入っていないときは、入れさせようとせず、[references/notation.md](references/notation.md)の規則と1つずつ照らし合わせる。スクリプトで検査していないことは、結果と一緒に伝える。
 
 - エラー、警告、注意のどれかがある → [新しいファイルに書き直す](#新しいファイルに書き直す)
 - 記法の問題が0件 → [元のSkillと見比べる](#元のskillと見比べる)
@@ -83,7 +84,7 @@ node scripts/check.cjs <書き直したSKILL.md> --original <元のSKILL.md>
 
 次の3つを短く伝える。
 
-1. 書き直したファイルの場所と、ステップと分岐のあらまし
+1. 書き直したファイルの場所と、ステップと分岐のあらまし（VS Codeの拡張機能「Markdown Skill Framework」で開くと、図で確かめられる）
 2. 元の文章と変えたところ
 3. 図にして気づいた、元のSkillの疑問点（行き先のない分岐、理由の分からない省略など）
 

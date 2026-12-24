@@ -44,13 +44,12 @@ SKILL.mdをフォームで組み立て、誰でも読めるワークフロー図
 
 この記法で書かれていないSkillは、開いても流れのある図にならない。[skills/convert-skill-to-workflow](skills/convert-skill-to-workflow/SKILL.md)は、既存のSkillをAIに書き直させるためのSkillである。
 
-1. `npm run build`を実行し、検査用のスクリプトを作る。
-2. `skills/convert-skill-to-workflow`フォルダーを、使っているAIツールのSkill置き場（Claude Codeなら`~/.claude/skills/`）にコピーする。
-3. 「このSkillをワークフロー図にしたい」のように、対象のSKILL.mdを添えて頼む。
+1. このリポジトリの`skills/convert-skill-to-workflow`フォルダーを、使っているAIツールのSkill置き場（Claude Codeなら`~/.claude/skills/`）にコピーする。
+2. 「このSkillをワークフロー図にしたい」のように、対象のSKILL.mdを添えて頼む。
 
 元のファイルは変えず、複製したほうを書き直す。知識や決まりごとが中心で順番のないSkillは、書き直さずに理由を伝える。AIが意味を変えていないとは限らないため、使う前に元の文章と見比べる。
 
-検査用のスクリプトは単体でも使える。
+書き直した結果は、図の形と文章の両方で確かめられる。Node.jsが入っていれば、AIが検査用のスクリプトも実行する。このスクリプトは単体でも使える。
 
 ```sh
 node skills/convert-skill-to-workflow/scripts/check.cjs SKILL.md --original 元のSKILL.md --svg flow.svg
@@ -80,6 +79,8 @@ npm run build
 npm test
 npm run typecheck
 ```
+
+`skills/convert-skill-to-workflow/scripts/check.cjs`は、`npm run build`で作られるファイルである。フォルダーをコピーするだけで使えるように、コミットに含める。`src/core`か`src/cli`を変えたときは、ビルドし直したものを一緒にコミットする。
 
 VS Codeでこのフォルダを開いてF5を押すと、拡張機能を読み込んだウィンドウが起動する。
 
