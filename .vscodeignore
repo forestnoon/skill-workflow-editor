@@ -1,0 +1,11 @@
+# 配布するものだけを残す
+**
+!package.json
+!package.nls*.json
+!README*.md
+!CHANGELOG.md
+!LICENSE
+!l10n/**
+!media/**
+!dist/extension.js
+!dist/THIRD_PARTY_NOTICES.txt

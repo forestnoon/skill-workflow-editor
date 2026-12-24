@@ -1,6 +1,7 @@
 ---
 name: convert-skill-to-workflow
 description: 既存のSKILL.mdを、手順と分岐がワークフロー図として読める記法に書き直す。Skillを図にしたい、流れを見えるようにしたい、他人が作ったSkillを理解したいと頼まれたときに使う。
+license: MIT
 ---
 
 # Skillをワークフロー図にできる形へ書き直す

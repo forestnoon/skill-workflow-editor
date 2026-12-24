@@ -11,6 +11,17 @@
   "categories": [
     "Visualization"
   ],
+  "keywords": [
+    "skill",
+    "SKILL.md",
+    "agent",
+    "workflow",
+    "diagram",
+    "flowchart",
+    "markdown"
+  ],
+  "preview": true,
+  "icon": "media/icon.png",
   "main": "./dist/extension.js",
   "l10n": "./l10n",
   "activationEvents": [],
@@ -179,6 +190,7 @@
     }
   },
   "scripts": {
+    "vscode:prepublish": "npm run typecheck && npm run build",
     "build": "node esbuild.mjs",
     "watch": "node esbuild.mjs --watch",
     "typecheck": "tsc --noEmit",
