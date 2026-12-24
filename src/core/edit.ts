@@ -1,9 +1,9 @@
 import GithubSlugger from 'github-slugger';
 import { isMap, parseDocument, stringify } from 'yaml';
 import { encodeValue, fieldBlock, findPair, type FieldBlock } from './fields';
-import { END_ID, END_TITLE, RESERVED_HEADINGS, type ReservedName, type SkillDocument } from './model';
+import { END_ID, RESERVED_HEADINGS, type ReservedName, type SkillDocument } from './model';
 import { analyzeSkill, conditionOf, decode, inlineText, normalizePath, walk, type Analysis, type Section } from './parse';
-import { LEAD, contentOf, isBulletList, lineStart, normalize, regionOf, wholeContentOf } from './region';
+import { contentOf, isBulletList, isLead, lineStart, normalize, regionOf, wholeContentOf, wordingOf } from './region';
 
 /** 元の文章のstartからendまでをtextに置き換える編集。 */
 export interface TextEdit {
@@ -255,7 +255,7 @@ export function setStepContent(source: string, id: string, value: string): TextE
   const last = analyzeSkill(`## x\n\n${content}\n`).sections[0]?.body.at(-1);
   // 進み先のリストは直前の箇条書きとつながってしまうため、間に1行を置く。
   const separate = connectors.length && last && isBulletList(last) && !lead;
-  const text = content.replace(/\n/g, newline) + (separate ? newline.repeat(2) + LEAD : '');
+  const text = content.replace(/\n/g, newline) + (separate ? newline.repeat(2) + wordingOf(before.root).lead : '');
 
   return attempt(
     source,
@@ -331,7 +331,7 @@ export function addConnector(source: string, { from, to }: { from: string; to: s
   if (hasEdge(before.doc, from, to, '')) throw new EditError(`「${titleOf(before, to)}」は、すでに進み先になっています。`);
   return attempt(
     source,
-    (escape) => appendConnector(source, section, link(titleOf(before, to), `#${to}`, escape)),
+    (escape) => appendConnector(source, before, section, link(titleOf(before, to), `#${to}`, escape)),
     ({ doc }) =>
       sameFlow(before.doc, doc, from) && preserves(before.doc, doc) && hasEdge(doc, from, to, ''),
   );
@@ -377,7 +377,7 @@ export function connectInOrder(source: string): TextEdit {
       // 後ろから書き加えて、前のステップの位置がずれないようにする。
       steps.reduceRight(
         (text, step, index) =>
-          appendConnector(text, findStep(before, step.id), link(titleOf(before, targets[index]!), `#${targets[index]}`, escape)),
+          appendConnector(text, before, findStep(before, step.id), link(titleOf(before, targets[index]!), `#${targets[index]}`, escape)),
         source,
       ),
     ({ doc }) =>
@@ -517,8 +517,8 @@ function findStep({ sections }: Analysis, id: string): Section {
   return section;
 }
 
-function titleOf({ doc }: Analysis, id: string): string {
-  return id === END_ID ? END_TITLE : (doc.steps.find((step) => step.id === id)?.title ?? id);
+function titleOf({ doc, root }: Analysis, id: string): string {
+  return id === END_ID ? wordingOf(root).end : (doc.steps.find((step) => step.id === id)?.title ?? id);
 }
 
 function findConnector(source: string, analysis: Analysis, from: string, index: number) {
@@ -553,13 +553,12 @@ function insertFirstStep(source: string, { sections }: Analysis, heading: string
   return insertBlock(source, source.trimEnd().length, heading);
 }
 
-/** 進み先のリストに続ける。まだなければ、内容の箇条書きと混ざらないように新しいリストを作る。 */
-function appendConnector(source: string, section: Section, item: string): string {
+/** 進み先のリストに続ける。まだなければ、「次の進み先：」の行を置いて新しいリストを作る。 */
+function appendConnector(source: string, { root }: Analysis, section: Section, item: string): string {
+  if (regionOf(source, section).connectors.length) return appendItem(source, section, item);
   const last = section.body.at(-1);
-  const mixed = last && isBulletList(last) && !regionOf(source, section).connectors.length;
-  return mixed
-    ? insertBlock(source, endOf(section), [LEAD, '', `- ${item}`].join(eol(source)))
-    : appendItem(source, section, item);
+  const lead = last && isLead(last) ? [] : [wordingOf(root).lead, ''];
+  return insertBlock(source, endOf(section), [...lead, `- ${item}`].join(eol(source)));
 }
 
 /** 本文がリストで終わっていれば同じ書き方で項目を続け、そうでなければ新しいリストを作る。 */
