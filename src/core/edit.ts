@@ -566,10 +566,19 @@ function insertFirstStep(source: string, { sections }: Analysis, heading: string
   return insertBlock(source, source.trimEnd().length, heading);
 }
 
-/** 進み先のリストに続ける。まだなければ、「次の進み先：」の行を置いて新しいリストを作る。 */
+/** 進み先のリストに続けるか、新しいリストを作る。どちらでも、前に「次の進み先：」の行がなければ置く。 */
 function appendConnector(source: string, before: Analysis, section: Section, item: string): string {
-  if (regionOf(source, section).connectors.length) return appendItem(source, section, item);
+  const [first] = regionOf(source, section).connectors;
   const last = section.body.at(-1);
+  if (first) {
+    const added = appendItem(source, section, item);
+    const previous = section.body.at(-2);
+    if (previous && isLead(previous)) return added;
+    const newline = eol(source);
+    const start = lineStart(source, first.item.position!.start.offset!);
+    const gap = /\n[ \t]*\r?\n$/.test(source.slice(0, start)) ? '' : newline;
+    return splice(added, start, gap + leadOf(before) + newline.repeat(2));
+  }
   const lead = last && isLead(last) ? [] : [leadOf(before), ''];
   return insertBlock(source, endOf(section), [...lead, `- ${item}`].join(eol(source)));
 }

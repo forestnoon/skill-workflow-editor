@@ -82,7 +82,22 @@ describe('進み先の追加', () => {
   });
 
   it('既存のリストに、同じ書き方で続ける', () => {
-    expect(add('## A\n\n  * [x](#b)\n\n## B\n', 'end')).toBe('## A\n\n  * [x](#b)\n  * [End](#end)\n\n## B\n');
+    expect(add('## A\n\nNext:\n\n  * [x](#b)\n\n## B\n', 'end')).toBe('## A\n\nNext:\n\n  * [x](#b)\n  * [End](#end)\n\n## B\n');
+  });
+
+  it('既存の進み先の前に「次の進み先：」の行がなければ、一緒に補う', () => {
+    const b = '\n\n## B\n';
+    expect(add(`## A\n\n本文\n\n- x → [B](#b)${b}`, 'end')).toBe(`## A\n\n本文\n\n次の進み先：\n\n- x → [B](#b)\n- [終了](#end)${b}`);
+    expect(add(`## A\n- [B](#b)${b}`, 'end')).toBe(`## A\n\nNext:\n\n- [B](#b)\n- [End](#end)${b}`);
+    expect(add('## A\r\n\r\nRead.\r\n- [B](#b)\r\n\r\n## B\r\n', 'end')).toBe(
+      '## A\r\n\r\nRead.\r\n\r\nNext:\r\n\r\n- [B](#b)\r\n- [End](#end)\r\n\r\n## B\r\n',
+    );
+  });
+
+  it('内容の箇条書きに進み先が続いていれば、間に行を置いて分ける', () => {
+    expect(add('## A\n\n- Read\n- [B](#b)\n\n## B\n', 'end')).toBe('## A\n\n- Read\n\nNext:\n\n- [B](#b)\n- [End](#end)\n\n## B\n');
+    const mixed = '## A\n\nNext:\n\n- Read\n- [B](#b)\n\n## B\n';
+    expect(add(mixed, 'end').match(/Next:/g)).toHaveLength(1);
   });
 
   it('番号付きリストには混ぜない', () => {
