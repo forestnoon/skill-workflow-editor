@@ -2,92 +2,191 @@
 
 [日本語](README.ja.md)
 
-Build SKILL.md files with a form, and see them as workflow diagrams that anyone can read. A VS Code extension (preview).
+Edit SKILL.md files with a form, and see them as workflow diagrams that anyone can read. A VS Code extension (preview).
 
 ![A skill open in VS Code, with the form on the left and the workflow diagram on the right](images/editor.png)
 
-The more elaborate a skill is, the harder it is for the people who use it to know what it does. This extension draws its flow, so you can understand a skill before you adopt it and write skills that others can follow. The diagram is also a good starting point for rethinking the process itself.
+A skill is a set of instructions for work you hand to an AI. The more elaborate it is, the harder it is to tell what it does. This extension shows its flow at a glance, so you can understand a skill before you adopt it and write skills that others can follow. The diagram is also a good starting point for rethinking the process itself.
 
-- **Your Markdown stays the source.** The diagram is generated from it, and the form changes only the part you edit.
-- **No custom syntax.** A step is a heading, and a line is an ordinary link. The notation is described in [SPEC.md](SPEC.md).
+- **It stays plain Markdown.** The diagram is generated from your SKILL.md, and the form changes only the part you edit.
+- **No custom syntax.** A heading becomes a step, and a link becomes a line between steps. See [Notation](#notation).
+- **Export to an image.** Save the diagram as PNG or SVG and paste it into your documents.
 
 Buttons and labels are always in English. Hints and messages are in Japanese when VS Code is set to Japanese, and in English otherwise. Skills can be written in any language.
 
 ## Install
 
-1. Download the `.vsix` file from [Releases](https://github.com/forestnoon/skill-workflow-editor/releases).
-2. In VS Code, run `Extensions: Install from VSIX...` from the Command Palette and choose the file.
+1. In VS Code, open the Extensions view (`Ctrl`+`Shift`+`X`, or `Cmd`+`Shift`+`X` on macOS).
+2. Search for `Skill Workflow Editor` and select **Install**.
+
+To install from a file instead, download the `.vsix` from [Releases](https://github.com/forestnoon/skill-workflow-editor/releases) and run `Extensions: Install from VSIX...` from the Command Palette.
+
+## Try it in three steps
+
+![Adding an approval step in the form while the diagram updates](images/demo.gif)
+
+1. **Create a skill.** Select the workflow icon in the Activity Bar, then **Create a new skill**. Choose a name and a location, and the form and the diagram open. If another SKILL.md is open and you do not see the button, use the icon at the top right of the Skill Editor.
+2. **Edit.** Describe what the skill does under **Basics**. Then add steps with **+** next to **Steps**, and choose what comes next under **Next steps**. The diagram updates as you go.
+3. **Save.** Select **Save**.
+
+To use a skill you already have, open its SKILL.md and select the diagram icon at the top right of the editor.
+
+If its steps are not connected, see [Turn an existing skill into a diagram](#turn-an-existing-skill-into-a-diagram).
 
 ## Usage
 
-### Build a skill with the form
+### Edit steps
 
-Select the workflow icon in the Activity Bar to open the Skill Editor, which shows the structure of the skill and a form. If no SKILL.md is open, start with **Create a new skill**.
+Select an item in the outline or a card in the diagram to edit it in the form.
 
-- Select **+** in the outline to add prerequisites, steps, and so on. A new step goes after the selected one.
-- The H3 headings in a step are listed below it. Select one to jump to it in the content.
-- Under **Basics**, use **+ Add a field** to add other frontmatter fields, such as `license`. The diagram shows all of them at the top.
-- Select an item in the outline or a card in the diagram to edit it in the form.
-- Select **Details** on a card to open it and see everything in it. **Open all** opens every card at once.
-- Zoom with `Ctrl`+`+` and `Ctrl`+`-`, by pinching on a touchpad, or with `Ctrl` and the mouse wheel. `Ctrl`+`0` or the percentage above the diagram resets the zoom. On macOS, use `Cmd` for the keys.
-- Markdown files that a step refers to appear as cards beside it, with their title and summary. Select the number of sections, such as `12 sections`, to list the headings, and select a heading to open the file there.
-- Select a file name on a card or in the form to open that file in the editor.
-- Your changes appear in the Markdown and the diagram right away. Select **Save** to write them to the file.
+- **Add a step:** Select **+** in the outline. The new step goes right after the selected one, or at the end if no step is selected.
+- **Rename a step:** Links to the step are updated for you.
+- **Add a frontmatter field:** Use **+ Add a field** under **Basics** to add fields such as `license`.
 
-Renaming a step also updates the links to it. If a change would break the structure of the Markdown, it is not applied, and the reason appears below the field.
+If a change would break the structure of the Markdown, it is not applied, and the reason appears below the field.
 
-Use **Next steps** to connect steps.
+### Connect steps
 
-- Until you choose a next step, the step leads nowhere, and its card says "Next step not decided".
-- Use **+ Add a next step** to choose what comes next. Choose **End** if the flow ends there.
-- With two or more next steps, each one gets a field for its condition. The Markdown becomes `condition → [Target](#target)`.
+Choose what comes after a step under **Next steps**.
+
+- Use **+ Add a next step** to choose a step, or **End** if the flow ends there.
+- With two or more next steps, you can enter a condition for each one.
 - Nothing leads to a newly added step yet. Choose it under **Next steps** of an earlier step.
 
-If a skill has no next steps at all, a **Connect from top to bottom** button appears above the diagram. It adds links that follow the order of the steps.
+If a skill has no next steps at all, a **Connect from top to bottom** button appears above the diagram. It connects all the steps in the order they are written.
+
+### Read the diagram
+
+- **See the details:** Cards that leave something out have a **Details** button. Select it to see everything, or select **Open all** to open them all at once.
+- **Spot problems:** Steps that nothing leads to, missing conditions, and so on are pointed out above the diagram and on the cards.
+- **Look inside reference files:** Markdown files that a step refers to appear as cards beside it. Select the number of sections, such as `12 sections`, to list the headings, and select a heading to open the file there.
+- **Zoom:** Use `Ctrl`+`+` and `Ctrl`+`-`, `Ctrl` and the mouse wheel, or pinch on a touchpad. `Ctrl`+`0` resets the zoom. On macOS, use `Cmd`+`+`, `Cmd`+`-`, and `Cmd`+`0`.
+
+### Export the diagram
+
+Select the **Export** button at the top right of the diagram, then choose what to include and the file format (PNG or SVG).
+
+![The Export button at the top right of the diagram, and the menu it opens](images/export.png)
+
+- **Full text** leaves nothing out of the steps. For the Markdown files they refer to, it shows the summary and headings.
+- **Summary** hides the details, so the whole flow is easy to see. Cards with more to show are marked with "…".
+
+Exported diagrams always use light colors. This one was saved with **Summary as PNG**.
+
+![An example of a workflow diagram exported as PNG](images/diagram.png)
 
 ### Commands
+
+You can also use the Command Palette.
 
 | Command | What it does |
 |---|---|
 | `Skill: Create a New Skill` | Creates a folder with a SKILL.md, and opens the form and the diagram |
-| `Skill: Open Workflow Diagram Preview` | Shows the diagram to the side and updates it as you edit |
+| `Skill: Open Workflow Diagram Preview` | Shows the diagram beside the editor |
+| `Skill: Convert to Workflow with AI` | Copies a request that asks your AI to rewrite the skill |
 | `Skill: Export Workflow Diagram` | Saves the diagram as a PNG or SVG file |
 
-You can also open the preview with the button at the top right of a SKILL.md, and export with the **Export** button above the diagram or the icon above the Skill Editor.
+## Notation
 
-### Export the diagram
+You do not need to learn the notation to use the form. Refer to it when you write the Markdown yourself or read a skill that someone else wrote.
 
-![A workflow diagram exported as PNG](images/diagram.png)
+| In Markdown | In the diagram |
+|---|---|
+| Frontmatter (`name`, `description`, and so on) | **Basics** at the top |
+| `#` heading | The title of the diagram |
+| `##` heading | A step card |
+| `###` heading | A small card inside the step card |
+| `[Step name](#step-name)` below `Next:` | A line to the next step |
+| `condition → [Step name](#step-name)` | A line with a condition |
+| `[End](#end)` | A line to **End** |
+| `Read:` followed by a link to a file | A card for the file, beside the step |
+| `## Overview` | Prerequisites, shown before the flow |
+| `## Notes`, `## Examples`, `## References` | Notes, examples, and a list of files, shown after the flow |
 
-Choose what to include and the file format. Which cards are open in the preview makes no difference.
+For example, this is the skill built in the GIF under [Try it in three steps](#try-it-in-three-steps).
 
-- **Full text** opens every card and leaves nothing out of the steps. For the Markdown files they refer to, it shows the summary and headings.
-- **Summary** hides the details, so the flow is visible at a glance. Cards with more to show are marked with "…".
+```markdown
+---
+name: expense-approval
+description: Check expense claims and record them in the ledger. Use when asked to process an expense claim.
+---
 
-Exported diagrams always use light colors. PNG files normally have twice the resolution.
+# Process an expense claim
 
-## Convert an existing skill
+## Read the claim
 
-A skill that does not use this notation will not show a useful flow. [skills/convert-skill-to-workflow](skills/convert-skill-to-workflow/SKILL.md) is a skill that has an AI rewrite it for you. Its instructions are written in Japanese.
+Extract the amount, the claimant, and the purpose.
 
-1. Copy the `skills/convert-skill-to-workflow` folder from this repository to where your AI tool keeps its skills (`~/.claude/skills/` for Claude Code).
-2. Give the AI your SKILL.md and ask for something like "Turn this skill into a workflow diagram".
+Next:
 
-It rewrites a copy and leaves the original as it is. If a skill is mainly knowledge or rules with no order, it explains why instead of rewriting it. An AI may change the meaning, so compare the result with the original before you use it.
+- [Check the claim](#check-the-claim)
 
-If you have Node.js, the AI also runs a check script. You can use the script by itself, too.
+## Check the claim
+
+Compare the claim with the company rules.
+
+Next:
+
+- Under $1,000 → [Record the claim](#record-the-claim)
+- $1,000 or more → [Request approval](#request-approval)
+
+## Request approval
+
+Ask the manager to approve the claim.
+
+Next:
+
+- [Record the claim](#record-the-claim)
+
+## Record the claim
+
+Record the claim in the ledger and tell the claimant that it is done.
+
+Next:
+
+- [End](#end)
+```
+
+Only the links you write become lines. Putting steps in order does not connect them.
+
+See [SPEC.md](SPEC.md) for the full rules.
+
+## Turn an existing skill into a diagram
+
+When you open a skill that does not say how its steps connect, two buttons appear above the diagram.
+
+- **Connect from top to bottom** is for a skill that simply runs in order. One click connects all the steps.
+- **Convert with AI** is for a skill that branches or goes back. The AI tool you use rewrites the skill for you.
+
+To use **Convert with AI**:
+
+1. Select the button. The first time, choose where to add the skill that tells the AI how to convert. For Claude Code, choose **This project** or **All projects**.
+2. A request for the AI is copied. Paste it into your AI tool and send it.
+
+The original file is not changed. Unless you say otherwise, the rewritten skill goes in a `workflow` folder next to the original folder.
+
+If a skill is mainly knowledge or rules with no order, a diagram does not suit it. The AI explains why instead of rewriting it.
+
+An AI may change the meaning, so always compare the result with the original before you use it.
+
+<details>
+<summary>Check the result with a script</summary>
+
+If you have Node.js, the AI also runs a check script. You can use the script by itself, too. This example is for a skill added to **This project**.
 
 ```sh
-node skills/convert-skill-to-workflow/scripts/check.cjs SKILL.md --original original-SKILL.md --svg flow.svg
+node .claude/skills/convert-skill-to-workflow/scripts/check.cjs SKILL.md --original original-SKILL.md --svg flow.svg
 ```
 
 It prints the flow and any problems with the notation. With `--original`, it also lists code and links that are missing from the rewritten file. The exit code is 1 if there are errors or warnings.
 
-## Yellow squiggles under in-page links
+</details>
 
-VS Code treats SKILL.md as a language of its own, "skill", and may mistake links to headings for file names and warn that `File '#…' not found`. This does not affect the diagram.
+## Yellow squiggles under links
 
-To hide the warnings, treat SKILL.md as ordinary Markdown in `.vscode/settings.json`. VS Code's own checks and completions for skills will then no longer work.
+VS Code may show the warning `File '#…' not found` for links to headings in a SKILL.md, because it mistakes the headings for file names. This does not affect the diagram.
+
+To hide the warnings, add this to `.vscode/settings.json`. VS Code's own checks and completions for skills will then no longer work.
 
 ```json
 {
@@ -97,18 +196,9 @@ To hide the warnings, treat SKILL.md as ordinary Markdown in `.vscode/settings.j
 }
 ```
 
-## Development
+## Contributing
 
-```sh
-npm install
-npm run build
-npm test
-npm run typecheck
-```
-
-Open this folder in VS Code and press F5 to start a window with the extension loaded.
-
-`npm run build` also generates `check.cjs` and `THIRD_PARTY_NOTICES.txt` in `skills/convert-skill-to-workflow/scripts`. They are committed so that the skill works by copying its folder. When you change `src/core` or `src/cli`, commit the rebuilt files as well.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to build and test. Report bugs and request features in [Issues](https://github.com/forestnoon/skill-workflow-editor/issues).
 
 ## License
 

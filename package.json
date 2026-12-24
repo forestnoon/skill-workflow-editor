@@ -2,7 +2,7 @@
   "name": "skill-workflow-editor",
   "displayName": "Skill Workflow Editor",
   "description": "%description%",
-  "version": "0.2.0",
+  "version": "0.2.2",
   "publisher": "forestnoon",
   "repository": {
     "type": "git",
