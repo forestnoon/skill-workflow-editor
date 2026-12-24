@@ -54,3 +54,7 @@ npm run typecheck
 ```
 
 VS Codeでこのフォルダを開いてF5を押すと、拡張機能を読み込んだウィンドウが起動する。
+
+## ライセンス
+
+[MIT License](LICENSE)

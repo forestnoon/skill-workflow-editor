@@ -3,6 +3,7 @@
   "displayName": "Markdown Skill Framework",
   "description": "SKILL.mdをワークフロー図としてプレビューし、SVGやPNGで書き出す",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "engines": {
     "vscode": "^1.100.0"
