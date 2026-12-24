@@ -8,6 +8,7 @@ import { SkillPreview } from './preview';
 
 // VS CodeはSKILL.mdを、Markdownとは別の「skill」という言語として扱う。
 const LANGUAGES = ['markdown', 'skill'];
+const CONVERT_VIEW_ID = 'skillWorkflowEditor.convert';
 
 export function activate(context: vscode.ExtensionContext): void {
   const media = vscode.Uri.joinPath(context.extensionUri, 'media');
@@ -77,6 +78,9 @@ export function activate(context: vscode.ExtensionContext): void {
     return undefined;
   };
 
+  /** フォームに表示しているMarkdown。サイドバーのボタンは、別のファイルを開いていてもこちらを対象にする。 */
+  const formDocument = async () => (form.target ? vscode.workspace.openTextDocument(form.target) : currentDocument());
+
   const zoom = (direction: 1 | -1 | 0) => () => [...previews.values()].find((preview) => preview.active)?.zoom(direction);
 
   const exportDocument = (document: vscode.TextDocument) => exportDiagram(document, () => openPreview(document));
@@ -91,6 +95,8 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.registerWebviewViewProvider(FORM_VIEW_ID, form, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
+    // 項目のない枠にすると、package.jsonのviewsWelcomeに書いた説明とボタンが表示される。
+    vscode.window.registerTreeDataProvider<never>(CONVERT_VIEW_ID, { getChildren: () => [], getTreeItem: (item) => item }),
     vscode.commands.registerCommand('skillWorkflowEditor.showPreview', async (uri?: unknown) => {
       const document = uri instanceof vscode.Uri ? await vscode.workspace.openTextDocument(uri) : await currentDocument();
       if (document) openPreview(document);
@@ -106,13 +112,16 @@ export function activate(context: vscode.ExtensionContext): void {
       const document = await currentDocument();
       if (document) await convertSkill(document, context);
     }),
+    vscode.commands.registerCommand('skillWorkflowEditor.convertFromForm', async () => {
+      const document = await formDocument();
+      if (document) await convertSkill(document, context);
+    }),
     vscode.commands.registerCommand('skillWorkflowEditor.export', async () => {
       const document = await currentDocument();
       if (document) await exportDocument(document);
     }),
-    // 別のMarkdownを開いていても、フォームに表示しているSkillを書き出す。
     vscode.commands.registerCommand('skillWorkflowEditor.exportFromForm', async () => {
-      const document = form.target ? await vscode.workspace.openTextDocument(form.target) : await currentDocument();
+      const document = await formDocument();
       if (document) await exportDocument(document);
     }),
     vscode.commands.registerCommand('skillWorkflowEditor.zoomIn', zoom(1)),

@@ -30,7 +30,7 @@ Turn a skill you already have into a diagram that shows its flow. You need an AI
 *The time the AI takes to rewrite the skill is cut.*
 
 1. **Open the skill.** Open its SKILL.md and select the diagram icon at the top right of the editor.
-2. **Ask your AI to rewrite it.** Select **Convert with AI** above the diagram. The first time, choose where to add the skill that tells the AI how to convert. A request is copied to the clipboard. Paste it into your AI tool and send it.
+2. **Ask your AI to rewrite it.** Select **Convert with AI** above the diagram. If it is not there, select the workflow icon in the Activity Bar and expand **Convert with AI** at the top. The first time, choose where to add the skill that tells the AI how to convert. A request is copied to the clipboard. Paste it into your AI tool and send it.
 3. **See the flow.** Open the SKILL.md in the `workflow` folder created next to the original folder. The diagram shows the flow, and you can select a card to edit it in the form.
 
 The original file is not changed. An AI can change the meaning when it rewrites a skill, so always compare the result with the original before you use it. See [Turn an existing skill into a diagram](#turn-an-existing-skill-into-a-diagram) for details.
@@ -178,7 +178,9 @@ When you open a skill that does not say how its steps connect, two buttons appea
 - **Connect from top to bottom** is for a skill that simply runs in order. One click connects all the steps.
 - **Convert with AI** is for a skill that branches or goes back. The AI tool you use rewrites the skill for you.
 
-If the skill has no `##` headings, only **Convert with AI** appears. If you do not see a button, run `Skill: Convert to Workflow with AI` from the Command Palette.
+If the skill has no `##` headings, only **Convert with AI** appears.
+
+The buttons above the diagram go away once the steps are connected. **Convert with AI** is always at the top of the sidebar, too. Expand it to use it on any skill you have open.
 
 To use **Convert with AI**:
 

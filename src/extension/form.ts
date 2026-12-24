@@ -106,7 +106,7 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
 
   setTarget(uri: vscode.Uri): void {
     if (this.isTarget(uri)) return;
-    this.uri = uri;
+    this.changeTarget(uri);
     this.changeSelection({ kind: 'basic' });
     this.scheduleRefresh();
   }
@@ -115,7 +115,7 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
   async selectStep(uri: vscode.Uri, id: string): Promise<void> {
     await this.show();
     this.enqueue(async () => {
-      this.uri = uri;
+      this.changeTarget(uri);
       await this.select({ kind: 'step', id });
     });
   }
@@ -283,6 +283,12 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
     return uri.toString() === this.uri?.toString();
   }
 
+  /** 「Convert with AI」のボタンは、対象があるときだけ表示する。 */
+  private changeTarget(uri: vscode.Uri | undefined): void {
+    this.uri = uri;
+    void vscode.commands.executeCommand('setContext', 'skillWorkflowEditor.hasSkill', Boolean(uri));
+  }
+
   private scheduleRefresh(): void {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.enqueue(() => this.refresh()), REFRESH_DELAY_MS);
@@ -294,7 +300,7 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
       document = await this.document();
     } catch {
       // 対象がまだないか、ファイルが削除された。
-      this.uri = undefined;
+      this.changeTarget(undefined);
       this.post({ type: 'state', state: undefined });
       return;
     }

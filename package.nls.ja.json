@@ -1,3 +1,5 @@
 {
-  "description": "SKILL.mdをフォームで編集し、ワークフロー図として表示・保存できます"
+  "description": "SKILL.mdをフォームで編集し、ワークフロー図として表示・保存できます",
+  "convertWelcome": "手順や分岐が図に表示されるように、SkillをAIに書き直してもらいます。\n[Convert with AI](command:skillWorkflowEditor.convertFromForm)",
+  "convertEmpty": "SKILL.mdを開くと使えます。"
 }

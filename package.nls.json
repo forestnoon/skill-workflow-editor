@@ -1,6 +1,9 @@
 {
   "description": "Build SKILL.md files with a form, and view and export them as workflow diagrams",
   "editor": "Skill Editor",
+  "convertView": "Convert with AI",
+  "convertWelcome": "Have your AI rewrite this skill so that its steps and branches show in the diagram.\n[Convert with AI](command:skillWorkflowEditor.convertFromForm)",
+  "convertEmpty": "Open a SKILL.md to convert it.",
   "createSkill": "Create a New Skill",
   "convertSkill": "Convert to Workflow with AI",
   "showPreview": "Open Workflow Diagram Preview",
