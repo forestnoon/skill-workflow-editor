@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
-import type { Language, Message } from '../core';
+import type { Message } from '../core';
 
 /** VS Codeの表示言語。日本語以外は、すべて英語として扱う。 */
-export function displayLanguage(): Language {
+export function displayLanguage(): 'en' | 'ja' {
   return vscode.env.language.startsWith('ja') ? 'ja' : 'en';
 }
 

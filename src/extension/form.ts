@@ -188,7 +188,7 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
   /** 選択中のステップの次か、選んでいなければ末尾に加える。 */
   private async insertStep(): Promise<void> {
     const after = this.selectedStep ?? parseSkill((await this.document()).getText()).steps.at(-1)?.id;
-    await this.apply((source) => addStep(source, { after, title: unusedStepTitle(source, displayLanguage()) }));
+    await this.apply((source) => addStep(source, { after, title: unusedStepTitle(source) }));
     const { steps } = parseSkill((await this.document()).getText());
     const added = steps[steps.findIndex((step) => step.id === after) + 1];
     if (added) await this.select({ kind: 'step', id: added.id }, 'title');

@@ -61,7 +61,7 @@ function summarize(nodes: RootContent[], definitions: Map<string, string>): Bloc
   return [];
 }
 
-/** リンクだけの文章、「参照：」とリンクだけの文章、進み先は、説明文としては採らない。 */
+/** リンクだけの文章、「Read:」とリンクだけの文章、進み先は、説明文としては採らない。 */
 function isProse({ children }: Paragraph): boolean {
   if (children.some((child) => child.type === 'link' && child.url.startsWith('#') && children.at(-1) === child)) return false;
   const rest = children.filter((child) => child.type !== 'link').map((child) => toString(child));

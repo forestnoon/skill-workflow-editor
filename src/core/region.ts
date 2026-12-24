@@ -1,6 +1,6 @@
 import type { Link, List, ListItem, RootContent } from 'mdast';
 import { toString } from 'mdast-util-to-string';
-import { WORDINGS } from './language';
+import { WORDING } from './language';
 import { conditionBefore, inlineText, walk, type Analysis, type Section } from './parse';
 
 export interface Connector {
@@ -14,9 +14,9 @@ export interface Connector {
 }
 
 /** 進み先のリストの前に置く1行。すでに書かれていれば、その表記に合わせる。 */
-export function leadOf({ root, doc }: Analysis): string {
+export function leadOf({ root }: Analysis): string {
   const written = root.children.find((node) => node.type !== 'yaml' && isLead(node));
-  return written ? toString(written).trim() : WORDINGS[doc.language].lead;
+  return written ? toString(written).trim() : WORDING.lead;
 }
 
 /** H2の本文を、自由に書ける「内容」と、末尾に並ぶ「進み先」に分けたもの。位置は文字数で表す。 */
@@ -24,7 +24,7 @@ export interface Region {
   headingEnd: number;
   /** 内容の範囲。内容がなければundefined。 */
   content: { start: number; end: number } | undefined;
-  /** 進み先のリストの前に、「次の進み先：」の1行があるか。 */
+  /** 進み先のリストの前に、「Next:」の1行があるか。 */
   lead: boolean;
   connectors: Connector[];
 }
@@ -85,7 +85,7 @@ export function lineStart(source: string, offset: number): number {
 }
 
 export function isLead(node: RootContent): boolean {
-  return node.type === 'paragraph' && /^(?:次の進み先|next(?: steps?)?)[：:]$/i.test(toString(node).trim());
+  return node.type === 'paragraph' && /^next(?: steps?)?[：:]$/i.test(toString(node).trim());
 }
 
 /** 条件の中にリンクや改行があるものは、フォームで書き換えると失われるため、進み先ではなく内容として扱う。 */

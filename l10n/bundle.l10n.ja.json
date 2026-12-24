@@ -35,7 +35,7 @@
   "\"{0}\" cannot be reached from the start.": "「{0}」には、開始地点からたどり着けません。",
   "\"{0}\" has no next step. If the flow ends here, link it to [End](#end).": "「{0}」の進み先が決まっていません。ここで終わる場合は「End」につないでください。",
   "\"{0}\" never reaches the end.": "「{0}」から終了までたどり着けません。",
-  "\"{0}\" is a file, not a step. List files under \"Read:\" instead of \"Next:\".": "「{0}」はステップではなくファイルです。「次の進み先：」ではなく、「参照：」の下に並べてください。",
+  "\"{0}\" is a file, not a step. List files under \"Read:\" instead of \"Next:\".": "「{0}」はステップではなくファイルです。「Next:」ではなく、「Read:」の下に並べてください。",
   "\"{0}\" has a next step without a condition. Write it as \"condition → [step](#…)\".": "「{0}」には、条件の書かれていない進み先があります。「条件 → [行き先](#…)」の形で書いてください。",
   "The file has {0} lines. Aim for fewer than {1} by moving details to reference files.": "{0}行あります。{1}行未満を目安に、参照資料への分割を検討してください。",
 

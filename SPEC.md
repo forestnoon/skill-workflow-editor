@@ -12,7 +12,7 @@ How to write a SKILL.md file so that it can be shown as a workflow diagram.
 4. To finish, write `[End](#end)`.
 5. Four H2 headings are not steps: `Overview`, `Notes`, `Examples`, and `References`.
 
-It is all ordinary Markdown. There is no custom syntax.
+It is all ordinary Markdown. There is no custom syntax. Fixed words such as `Next:` are in English, whatever language the skill is written in.
 
 ## Example
 
@@ -150,11 +150,11 @@ These four H2 headings have a fixed role and are not steps.
 
 - The only lines drawn are the links written in the Markdown. The order of the steps is never used to guess them. The one exception is the line from "Start" to the first step.
 - An in-page link to a step becomes a connector wherever it is written. If you do not want a line, mention the step in plain text instead.
-- Use the name of the target as the link text. Write the end as `[End](#end)`. Japanese files can also use `[終了](#end)`.
+- Use the name of the target as the link text. Write the end as `[End](#end)`.
 - Write a condition before the link on the same line: `condition → [Target](#target)`. It becomes the label of the line. `->` also works as the arrow.
 - When there are two or more next steps, give each one a condition. A single next step does not need one.
 - If there is no arrow and the link text differs from the name of the target, the link text is read as the condition, as in `[Something is wrong](#return-the-claim)`. Avoid this in new files, because the text alone does not say where it leads.
-- Put next steps at the end of the step, as a bulleted list below a line that says `Next:` (`次の進み先：` in Japanese files). The line makes them easy to find and keeps them apart from lists in the content.
+- Put next steps at the end of the step, as a bulleted list below a line that says `Next:`. The line makes them easy to find and keeps them apart from lists in the content.
 - Next steps are read the same way without that line, as long as they do not directly follow another bulleted list.
 - A link to an earlier step means going back to redo it.
 - Links to reserved headings, H1, or H3 and deeper headings, and links written under reserved headings, are not connectors.

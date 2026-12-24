@@ -7,7 +7,6 @@ import { frontmatter } from 'micromark-extension-frontmatter';
 import { parse as parseYaml } from 'yaml';
 import { stepContent } from './content';
 import { fieldBlock, readFields } from './fields';
-import { WORDINGS, languageOf } from './language';
 import { isLead } from './region';
 import {
   END_ID,
@@ -102,7 +101,6 @@ export function analyzeSkill(source: string): Analysis {
 
   const doc: SkillDocument = {
     title: (titleNode && inlineText(titleNode)) || matter?.name || '',
-    language: languageOf(root),
     frontmatter: matter,
     steps,
     reserved,
@@ -146,7 +144,7 @@ export function conditionOf(
   title: string | undefined,
 ): string {
   if (condition !== undefined) return condition;
-  const unconditional = target === END_ID ? label === WORDINGS.ja.end || label.toLowerCase() === END_ID : label === title;
+  const unconditional = target === END_ID ? label.toLowerCase() === END_ID : label === title;
   return unconditional ? '' : label;
 }
 

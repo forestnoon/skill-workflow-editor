@@ -1,7 +1,7 @@
 import GithubSlugger from 'github-slugger';
 import { isMap, parseDocument, stringify } from 'yaml';
 import { encodeValue, fieldBlock, findPair, type FieldBlock } from './fields';
-import { WORDINGS, languageOf, type Language } from './language';
+import { WORDING } from './language';
 import { format, type Message } from './message';
 import { END_ID, RESERVED_HEADINGS, type ReservedName, type SkillDocument } from './model';
 import { analyzeSkill, conditionOf, decode, inlineText, normalizePath, walk, type Analysis, type Section } from './parse';
@@ -200,10 +200,9 @@ function insertSection(source: string, { sections }: Analysis, name: ReservedNam
 
 // ---- ステップ ----
 
-/** fallbackは、本文がまだなく、言語を見分けられないときに使う。 */
-export function unusedStepTitle(source: string, fallback?: Language): string {
-  const { anchors, root } = analyzeSkill(source);
-  const { newStep } = WORDINGS[languageOf(root, fallback)];
+export function unusedStepTitle(source: string): string {
+  const { anchors } = analyzeSkill(source);
+  const { newStep } = WORDING;
   let count = 1;
   while (anchors.has(slug(newStep(count)))) count++;
   return newStep(count);
@@ -425,7 +424,7 @@ export function removeConnector(source: string, options: { from: string; index: 
 
 /**
  * 参照資料を加える。どのファイルを読むのかが文章からも分かるよう、パスをそのままリンクの文言にする。
- * 仕様で実行用と決まっているscripts/のファイルは、中身を読む資料と区別して「実行」と書く。
+ * 仕様で実行用と決まっているscripts/のファイルは、中身を読む資料と区別して「Run:」と書く。
  * stepを省くとReferencesに書き、見出しがなければ末尾に作る。
  */
 export function addReference(source: string, options: { step?: string; path: string }): TextEdit {
@@ -441,7 +440,7 @@ export function addReference(source: string, options: { step?: string; path: str
     }
     return attempt(
       source,
-      (escape) => insertBlock(source, content?.end ?? headingEnd, WORDINGS[before.doc.language][/^scripts\//.test(path) ? 'run' : 'read'] + link(path, url, escape)),
+      (escape) => insertBlock(source, content?.end ?? headingEnd, WORDING[/^scripts\//.test(path) ? 'run' : 'read'] + link(path, url, escape)),
       ({ doc }) =>
         preserves(before.doc, doc) &&
         references(doc).some((reference) => reference.path === path && reference.label === path),
@@ -531,7 +530,7 @@ function findStep({ sections }: Analysis, id: string): Section {
 }
 
 function titleOf({ doc }: Analysis, id: string): string {
-  return id === END_ID ? WORDINGS[doc.language].end : (doc.steps.find((step) => step.id === id)?.title ?? id);
+  return id === END_ID ? WORDING.end : (doc.steps.find((step) => step.id === id)?.title ?? id);
 }
 
 function findConnector(source: string, analysis: Analysis, from: string, index: number) {
@@ -566,7 +565,7 @@ function insertFirstStep(source: string, { sections }: Analysis, heading: string
   return insertBlock(source, source.trimEnd().length, heading);
 }
 
-/** 進み先のリストに続けるか、新しいリストを作る。どちらでも、前に「次の進み先：」の行がなければ置く。 */
+/** 進み先のリストに続けるか、新しいリストを作る。どちらでも、前に「Next:」の行がなければ置く。 */
 function appendConnector(source: string, before: Analysis, section: Section, item: string): string {
   const [first] = regionOf(source, section).connectors;
   const last = section.body.at(-1);

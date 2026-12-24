@@ -1,5 +1,4 @@
 import type { Field } from './fields';
-import type { Language } from './language';
 import type { Message } from './message';
 
 /** 行・文字ともに0始まり。 */
@@ -110,8 +109,6 @@ export interface Frontmatter {
 
 export interface SkillDocument {
   title: string;
-  /** 本文の言語。 */
-  language: Language;
   frontmatter?: Frontmatter;
   steps: Step[];
   reserved: ReservedSection[];

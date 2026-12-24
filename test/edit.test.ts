@@ -31,8 +31,8 @@ const edges = (source: string) => parseSkill(source).edges.map(({ from, to, labe
 
 describe('ステップの追加', () => {
   it('どこにもつながず、見出しだけを加える', () => {
-    const source = '## A\n\n- [終了](#end)\n\n## B\n';
-    expect(apply(source, addStep(source, { after: 'a', title: '新規' }))).toBe('## A\n\n- [終了](#end)\n\n## 新規\n\n## B\n');
+    const source = '## A\n\n- [End](#end)\n\n## B\n';
+    expect(apply(source, addStep(source, { after: 'a', title: '新規' }))).toBe('## A\n\n- [End](#end)\n\n## 新規\n\n## B\n');
   });
 
   it.each([
@@ -76,18 +76,18 @@ describe('進み先の追加', () => {
   const add = (source: string, to: string) => apply(source, addConnector(source, { from: 'a', to }));
 
   it('行き先の名前を文言にしたリンクを、本文の後に加える', () => {
-    expect(add('## A\n\n本文\n\n## B\n', 'b')).toBe('## A\n\n本文\n\n次の進み先：\n\n- [B](#b)\n\n## B\n');
+    expect(add('## A\n\n本文\n\n## B\n', 'b')).toBe('## A\n\n本文\n\nNext:\n\n- [B](#b)\n\n## B\n');
     expect(add('## A\n', 'end')).toBe('## A\n\nNext:\n\n- [End](#end)\n');
-    expect(add('## A\n\n確認する\n\n次の進み先:\n', 'end')).toBe('## A\n\n確認する\n\n次の進み先:\n\n- [終了](#end)\n');
+    expect(add('## A\n\n確認する\n\nNext:\n', 'end')).toBe('## A\n\n確認する\n\nNext:\n\n- [End](#end)\n');
   });
 
   it('既存のリストに、同じ書き方で続ける', () => {
     expect(add('## A\n\nNext:\n\n  * [x](#b)\n\n## B\n', 'end')).toBe('## A\n\nNext:\n\n  * [x](#b)\n  * [End](#end)\n\n## B\n');
   });
 
-  it('既存の進み先の前に「次の進み先：」の行がなければ、一緒に補う', () => {
+  it('既存の進み先の前に「Next:」の行がなければ、一緒に補う', () => {
     const b = '\n\n## B\n';
-    expect(add(`## A\n\n本文\n\n- x → [B](#b)${b}`, 'end')).toBe(`## A\n\n本文\n\n次の進み先：\n\n- x → [B](#b)\n- [終了](#end)${b}`);
+    expect(add(`## A\n\n本文\n\n- x → [B](#b)${b}`, 'end')).toBe(`## A\n\n本文\n\nNext:\n\n- x → [B](#b)\n- [End](#end)${b}`);
     expect(add(`## A\n- [B](#b)${b}`, 'end')).toBe(`## A\n\nNext:\n\n- [B](#b)\n- [End](#end)${b}`);
     expect(add('## A\r\n\r\nRead.\r\n- [B](#b)\r\n\r\n## B\r\n', 'end')).toBe(
       '## A\r\n\r\nRead.\r\n\r\nNext:\r\n\r\n- [B](#b)\r\n- [End](#end)\r\n\r\n## B\r\n',
@@ -101,18 +101,18 @@ describe('進み先の追加', () => {
   });
 
   it('番号付きリストには混ぜない', () => {
-    expect(add('## A\n\n1. 一\n2. 二\n', 'a')).toBe('## A\n\n1. 一\n2. 二\n\n次の進み先：\n\n- [A](#a)\n');
+    expect(add('## A\n\n1. 一\n2. 二\n', 'a')).toBe('## A\n\n1. 一\n2. 二\n\nNext:\n\n- [A](#a)\n');
   });
 
-  it('間に置く1行は、本文の言語と、すでにある書き方に合わせる', () => {
+  it('間に置く1行は、本文の言語にかかわらず英語にし、すでにある書き方があれば合わせる', () => {
     expect(add('## A\n\nRead the input.\n', 'end')).toBe('## A\n\nRead the input.\n\nNext:\n\n- [End](#end)\n');
-    expect(add('## A\n\n`npm run build -- --watch`で確認する\n', 'end')).toContain('次の進み先：\n\n- [終了](#end)');
+    expect(add('## A\n\n`npm run build -- --watch`で確認する\n', 'end')).toContain('Next:\n\n- [End](#end)');
     const steps = '## A\r\n\r\nRead.\r\n\r\n## B\r\n\r\nNext steps:\r\n\r\n- [End](#end)\r\n';
     expect(add(steps, 'b')).toContain('Read.\r\n\r\nNext steps:\r\n\r\n- [B](#b)\r\n\r\n## B');
   });
 
   it('最後の進み先を消すと、間に置いた1行も消え、加え直すと元に戻る', () => {
-    const source = '## A\n\n本文\n\n次の進み先：\n\n- [B](#b)\n\n## B\n';
+    const source = '## A\n\n本文\n\nNext:\n\n- [B](#b)\n\n## B\n';
     const removed = apply(source, removeConnector(source, { from: 'a', index: 0 }));
     expect(removed).toBe('## A\n\n本文\n\n## B\n');
     expect(add(removed, 'b')).toBe(source);
@@ -127,7 +127,7 @@ describe('進み先の追加', () => {
   });
 
   it('重複と、存在しないステップを断る', () => {
-    expect(() => add('## A\n\n- [終了](#end)\n', 'end')).toThrow('already');
+    expect(() => add('## A\n\n- [End](#end)\n', 'end')).toThrow('already');
     expect(() => add('## A\n', 'zzz')).toThrow(EditError);
   });
 });
@@ -137,7 +137,7 @@ describe('上から順につなぐ', () => {
     const source = '# T\n\n## A\n\n本文\n\n## Notes\n\n注意\n\n## B_1\n\n- 項目\n\n## C\n';
     const result = apply(source, connectInOrder(source));
     expect(result).toBe(
-      '# T\n\n## A\n\n本文\n\n次の進み先：\n\n- [B_1](#b_1)\n\n## Notes\n\n注意\n\n## B_1\n\n- 項目\n\n次の進み先：\n\n- [C](#c)\n\n## C\n\n次の進み先：\n\n- [終了](#end)\n',
+      '# T\n\n## A\n\n本文\n\nNext:\n\n- [B_1](#b_1)\n\n## Notes\n\n注意\n\n## B_1\n\n- 項目\n\nNext:\n\n- [C](#c)\n\n## C\n\nNext:\n\n- [End](#end)\n',
     );
     expect(edges(result)).toEqual([['a', 'b_1', ''], ['b_1', 'c', ''], ['c', 'end', '']]);
   });
@@ -150,7 +150,7 @@ describe('上から順につなぐ', () => {
 describe('参照資料の追加', () => {
   it('ステップでは、分岐のリストの前に書く', () => {
     const result = apply(example, addReference(example, { step: '上長承認を依頼する', path: 'references/依頼文 (案).md' }));
-    expect(result).toContain('依頼する。\n\n参照：[references/依頼文 (案).md](references/依頼文%20%28案%29.md)\n\n次の進み先：\n\n- 承認された →');
+    expect(result).toContain('依頼する。\n\nRead: [references/依頼文 (案).md](references/依頼文%20%28案%29.md)\n\nNext:\n\n- 承認された →');
     expect(parseSkill(result).steps[2]!.references[0]!.path).toBe('references/依頼文 (案).md');
     expect(edges(result)).toEqual(edges(example));
   });
@@ -326,7 +326,7 @@ describe('ステップの編集', () => {
 
   it('内容だけを書き換え、分岐と前後の文章を保つ', () => {
     const result = apply(example, setStepContent(example, '内容を確認する', '\n1行目\n\n- 箇条書き\n'));
-    expect(result).toContain('## 内容を確認する\n\n1行目\n\n- 箇条書き\n\n次の進み先：\n\n- 不備がある → [差し戻す](#差し戻す)');
+    expect(result).toContain('## 内容を確認する\n\n1行目\n\n- 箇条書き\n\nNext:\n\n- 不備がある → [差し戻す](#差し戻す)');
     expect(edges(result)).toEqual(edges(example));
     expect(readForm(result).steps[1]!.content).toBe('1行目\n\n- 箇条書き');
     const again = apply(result, setStepContent(result, '内容を確認する', '1行目\n\n- 箇条書き2'));
@@ -370,9 +370,8 @@ describe('ステップの編集', () => {
 
   it('使われていない名前を選ぶ', () => {
     expect(unusedStepTitle('')).toBe('New step');
-    expect(unusedStepTitle('---\nname: a\n---\n', 'ja')).toBe('新しいステップ');
-    expect(unusedStepTitle('## New step\n', 'ja')).toBe('New step 2');
-    expect(unusedStepTitle('## 新しいステップ\n\n## 新しいステップ2\n')).toBe('新しいステップ3');
+    expect(unusedStepTitle('## 確認する\n\n本文\n')).toBe('New step');
+    expect(unusedStepTitle('## New step\n\n## New step 2\n')).toBe('New step 3');
   });
 });
 
@@ -381,7 +380,7 @@ describe('分岐の編集', () => {
 
   it('1行だけを書き換え、変えていない条件の書式を残す', () => {
     expect(apply(source, updateConnector(source, { from: 'a', index: 0, label: '強調', to: 'a' }))).toBe(source.replace('[**強調**](#b)', '**強調** → [A](#a)'));
-    expect(apply(source, updateConnector(source, { from: 'a', index: 1, label: 'z]', to: 'end' }))).toBe(source.replace('[y]', 'z] → [終了]'));
+    expect(apply(source, updateConnector(source, { from: 'a', index: 1, label: 'z]', to: 'end' }))).toBe(source.replace('[y]', 'z] → [End]'));
   });
 
   it('条件を空にすると、行き先の名前だけのリンクになる', () => {
@@ -406,7 +405,7 @@ describe('分岐の編集', () => {
   it('行き先を変えても、条件の書式を残す', () => {
     const arrow = '## A\n\n- **強調** の条件 -> [B](#b)\n\n## B\n';
     expect(apply(arrow, updateConnector(arrow, { from: 'a', index: 0, label: '強調 の条件', to: 'end' }))).toBe(
-      '## A\n\n- **強調** の条件 → [終了](#end)\n\n## B\n',
+      '## A\n\n- **強調** の条件 → [End](#end)\n\n## B\n',
     );
   });
 
@@ -422,7 +421,7 @@ describe('分岐の編集', () => {
   it('箇条書きの内容と進み先の間に1行を置き、内容には含めない', () => {
     const list = '## A\n\n- 項目\n\n## B\n';
     const added = apply(list, addConnector(list, { from: 'a', to: 'b' }));
-    expect(added).toBe('## A\n\n- 項目\n\n次の進み先：\n\n- [B](#b)\n\n## B\n');
+    expect(added).toBe('## A\n\n- 項目\n\nNext:\n\n- [B](#b)\n\n## B\n');
     expect(readForm(added).steps[0]).toMatchObject({ content: '- 項目', connectors: [{ label: '', to: 'b' }] });
     const edited = apply(added, setStepContent(added, 'a', '- 項目\n- 追加'));
     expect(edited).toBe(added.replace('- 項目', '- 項目\n- 追加'));
@@ -443,7 +442,7 @@ it('フォームの値を取り出す', () => {
   expect(form.sections.map((section) => section.exists)).toEqual([true, true, true, true]);
   expect(form.steps[0]).toMatchObject({ content: '金額、申請者、用途を抜き出す。', connectors: [{ label: '', to: '内容を確認する' }] });
   expect(form.steps[1]!.connectors).toHaveLength(3);
-  const source = '## A\r\n\r\n\r\n本文\r\n\r\n###  準備 `x`\r\n\r\n#### 細部\r\n\r\n### 実行\r\n\r\n- [終了](#end)\r\n';
+  const source = '## A\r\n\r\n\r\n本文\r\n\r\n###  準備 `x`\r\n\r\n#### 細部\r\n\r\n### 実行\r\n\r\n- [End](#end)\r\n';
   const { content, details } = readForm(source).steps[0]!;
   expect(details.map(({ title, line }) => [title, line])).toEqual([['準備 x', 5], ['実行', 9]]);
   expect(details.map(({ offset }) => content.slice(offset).split('\n')[0])).toEqual(['###  準備 `x`', '### 実行']);
@@ -454,7 +453,7 @@ it('フォームの値を取り出す', () => {
 
 describe('条件なしの進み先', () => {
   it('文言が行き先の名前と同じなら、条件なしとして扱う', () => {
-    expect(edges('## A\n\n- [C](#c)\n\n## B\n\n- [End](#end)\n\n## C\n\n- [終了](#end)\n')).toEqual([
+    expect(edges('## A\n\n- [C](#c)\n\n## B\n\n- [End](#end)\n\n## C\n\n- [End](#end)\n')).toEqual([
       ['a', 'c', ''],
       ['b', 'end', ''],
       ['c', 'end', ''],

@@ -24,7 +24,7 @@ export {
 export { type Guides } from './branch';
 export { isGuide, parseGuide } from './guide';
 export { readForm, type SkillForm } from './form';
-export { LABELS, type Language } from './language';
+export { LABELS } from './language';
 export { type OpenIds } from './layout';
 export { format, type Message } from './message';
 export { END_ID, type Guide, type Problem, type ReservedName, type SkillDocument } from './model';

@@ -64,7 +64,7 @@ describe('コネクタ', () => {
   });
 
   it('矢印の前の文章を条件として読む', () => {
-    expect(edges('## A\n\n- **不備**がある → [B](#b)\n- [規程](a.md)に合う->[戻る](#a)\n- → [終了](#end)\n\n## B\n')).toEqual([
+    expect(edges('## A\n\n- **不備**がある → [B](#b)\n- [規程](a.md)に合う->[戻る](#a)\n- → [End](#end)\n\n## B\n')).toEqual([
       ['a', 'b', '不備がある'],
       ['a', 'a', '規程に合う'],
       ['a', 'end', ''],
@@ -72,7 +72,7 @@ describe('コネクタ', () => {
   });
 
   it('1つの段落に並べた条件も、リンクと行ごとに分けて読む', () => {
-    expect(edges('## A\n説明する。\n急ぎ → [B](#b)、それ以外 → [終了](#end)。\n\n## B\n')).toEqual([
+    expect(edges('## A\n説明する。\n急ぎ → [B](#b)、それ以外 → [End](#end)。\n\n## B\n')).toEqual([
       ['a', 'b', '急ぎ'],
       ['a', 'end', 'それ以外'],
     ]);
@@ -103,7 +103,7 @@ describe('カードの説明文', () => {
   it.each([
     ['本文', '本文\n\n- 項目\n', ['本文']],
     ['番号付きリストから始まる', '1. 開く\n2. 調べる\n   - 詳細\n\n補足\n', ['1. 開く', '2. 調べる']],
-    ['資料のリストと参照の後に本文がある', '- [a](a.md)\n\n参照：[b](b.md)\n\n本文\n', ['本文']],
+    ['資料のリストと参照の後に本文がある', '- [a](a.md)\n\nRead: [b](b.md)\n\n本文\n', ['本文']],
     ['進み先だけ', '- [B](#b)\n- 急ぎ → [B](#b)\n', []],
     ['H3から始まる', '### 準備\n\n本文\n', []],
   ])('%s', (_, body, expected) => {
@@ -158,7 +158,7 @@ it('予約見出しの中の小見出しを、項目と区別する', () => {
 
 it('ステップの中身を、書式を保って取り出す', () => {
   const [step] = skill(
-    '## A\n\n<!-- メモ -->\n1. *x*と **`y`**\n   続き\n\n   段落\n   - 子\n2. ```\n   z\n   ```\n\n> 引用\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n参照：[a](a.md)\n\n#### 小見出し\n\n### B [c](c.md)\n\n#### D\n\n次の進み先：\n\n- [終了](#end)\n',
+    '## A\n\n<!-- メモ -->\n1. *x*と **`y`**\n   続き\n\n   段落\n   - 子\n2. ```\n   z\n   ```\n\n> 引用\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nRead: [a](a.md)\n\n#### 小見出し\n\n### B [c](c.md)\n\n#### D\n\nNext:\n\n- [End](#end)\n',
   ).steps;
   expect(plain(step!.content)).toEqual([
     '1. xと y 続き',
@@ -190,7 +190,7 @@ describe('チェック', () => {
     ['進み先が1つもない', `${FRONTMATTER}## A\n\n## B\n\n## C\n`, ['no-connectors']],
     ['1つだけのステップの進み先がない', `${FRONTMATTER}## A\n`, ['undecided-step']],
     ['途中で途切れている', `${FRONTMATTER}## A\n[B](#b)\n\n## B\n`, ['undecided-step']],
-    ['条件のない分岐', `${FRONTMATTER}## A\n[A](#a) [終了](#end)\n`, ['missing-condition']],
+    ['条件のない分岐', `${FRONTMATTER}## A\n[A](#a) [End](#end)\n`, ['missing-condition']],
     ['終わらない', `${FRONTMATTER}## A\n[B](#b)\n\n## B\n[x](#a)\n`, ['no-path-to-end', 'no-path-to-end']],
     ['499行', `${FRONTMATTER}## A\n[x](#end)\n${'x\n'.repeat(492)}`, []],
     ['500行', `${FRONTMATTER}## A\n[x](#end)\n${'x\n'.repeat(493)}`, ['too-long']],
@@ -258,12 +258,12 @@ describe('描画', () => {
   });
 
   it('つながりが足りないステップを、カードの上でも知らせる', () => {
-    const { steps } = layoutSkill(skill('## A\n[B](#b) [x](#end)\n\n## B\n\n## C\n[終了](#end)\n'));
+    const { steps } = layoutSkill(skill('## A\n[B](#b) [x](#end)\n\n## B\n\n## C\n[End](#end)\n'));
     expect(steps.map((node) => node.notice)).toEqual(['Missing condition', 'Next step not decided', 'Not reachable from the start']);
   });
 
   it('閉じたカードには最初の段落とH3の名前を、開いたカードにはすべてを表示する', () => {
-    const doc = skill('## A\n\n**必ず**`npm test`を[規程](docs/a.csv)どおり実行する。\n\n- 補足\n\n### 準備\n\n```sh\nrun one\n  two\n```\n\n- 済んだ → [B](#b)\n\n## B\n\n一言\n\n[終了](#end)\n');
+    const doc = skill('## A\n\n**必ず**`npm test`を[規程](docs/a.csv)どおり実行する。\n\n- 補足\n\n### 準備\n\n```sh\nrun one\n  two\n```\n\n- 済んだ → [B](#b)\n\n## B\n\n一言\n\n[End](#end)\n');
     const texts = (open: string[]) =>
       layoutSkill(doc, new Set(open)).steps.map((node) =>
         node.shapes.flatMap((shape) => (shape.kind === 'text' ? [textOf(shape.runs)] : [`<${shape.kind}>`])),
@@ -342,13 +342,13 @@ describe('描画', () => {
   });
 
   it('図の文言は、本文が日本語でも英語にする', () => {
-    const svg = renderSvg(skill('# 公開\n\n## 作る\n\n実行する。\n\n- [終了](#end)\n'));
+    const svg = renderSvg(skill('# 公開\n\n## 作る\n\n実行する。\n\n- [End](#end)\n'));
     for (const label of ['Basics', 'Name', 'Start', 'End']) expect(svg).toContain(`>${label}<`);
     expect(svg).not.toContain('>終了<');
   });
 
   it('自分自身へ戻る線は、カードの右辺から出て右辺へ戻る', () => {
-    const { steps, edges: paths } = layoutSkill(skill('## A\n[もう一度](#a)\n[終了](#end)\n'));
+    const { steps, edges: paths } = layoutSkill(skill('## A\n[もう一度](#a)\n[End](#end)\n'));
     const card = steps[0]!;
     const { points, label, back } = paths[1]!;
     expect(back).toBe(true);
@@ -357,7 +357,7 @@ describe('描画', () => {
     expect(label!.x).toBeGreaterThanOrEqual(card.x + card.width);
   });
 
-  it.each(['', '# 見出しだけ', '## A\n[自分へ](#a)\n[終了](#end)', '## A\n[x](#none)'])('書きかけでも描画できる：%j', (source) => {
+  it.each(['', '# 見出しだけ', '## A\n[自分へ](#a)\n[End](#end)', '## A\n[x](#none)'])('書きかけでも描画できる：%j', (source) => {
     const svg = renderSvg(parseSkill(source));
     expect(svg).toMatch(/^<svg [\s\S]*<\/svg>$/);
     expect(svg).not.toMatch(/NaN|Infinity|undefined/);
@@ -365,7 +365,7 @@ describe('描画', () => {
 });
 
 describe('参照しているMarkdownの資料', () => {
-  const body = '## A\n\n選ぶ。\n\n参照：\n\n- Python → [Python版](docs/py.md)\n- TypeScript -> [TS版](docs/ts.md)\n\n次の進み先：\n\n- [B](#b)\n\n## B\n\n[Python版](./docs/py.md)のとおりに書く。\n\n次の進み先：\n\n- [終了](#end)\n';
+  const body = '## A\n\n選ぶ。\n\nRead:\n\n- Python → [Python版](docs/py.md)\n- TypeScript -> [TS版](docs/ts.md)\n\nNext:\n\n- [B](#b)\n\n## B\n\n[Python版](./docs/py.md)のとおりに書く。\n\nNext:\n\n- [End](#end)\n';
   const sections = (count: number) => Array.from({ length: count }, (_, index) => `## 節${index + 1}\n`).join('\n');
   const guides = new Map([
     ['docs/py.md', parseGuide(`---\ndescription: Pythonでの書き方\n---\n\n# Pythonの手引き\n\n本文\n\n${sections(12)}`)],
@@ -419,18 +419,18 @@ describe('参照しているMarkdownの資料', () => {
   });
 
   it('進み先に書いたファイルを、注意とカードの上で知らせる', () => {
-    const doc = skill('## A\n\n次の進み先：\n\n- Python → [手引き](docs/py.md)\n- それ以外 → [終了](#end)\n');
+    const doc = skill('## A\n\nNext:\n\n- Python → [手引き](docs/py.md)\n- それ以外 → [End](#end)\n');
     expect(checkSkill(doc)).toMatchObject([{ code: 'file-as-next', severity: 'info', range: { start: { line: 9 } } }]);
     expect(layoutSkill(doc).steps[0]!.notice).toBe('A file is not a next step');
   });
 
   it('資料、条件、ステップ、線が互いに重ならない', () => {
-    const many = (name: string) => `参照：\n\n- ${name}の条件 → [x](docs/py.md)\n- とても長い条件を書いた場合でも読めるようにする必要がある → [y](docs/ts.md)\n`;
-    const step = (name: string, next: string) => `## ${name}\n\n${many(name)}\n次の進み先：\n\n${next}\n`;
+    const many = (name: string) => `Read:\n\n- ${name}の条件 → [x](docs/py.md)\n- とても長い条件を書いた場合でも読めるようにする必要がある → [y](docs/ts.md)\n`;
+    const step = (name: string, next: string) => `## ${name}\n\n${many(name)}\nNext:\n\n${next}\n`;
     const bodies = [
       body,
       // 横に3つ並ぶステップが、それぞれ資料を持つ。
-      [step('A', '- 1 → [B](#b)\n- 2 → [C](#c)\n- 3 → [D](#d)'), step('B', '- [E](#e)'), step('C', '- [E](#e)'), step('D', '- 戻る → [A](#a)\n- 進む → [E](#e)'), step('E', '- もう一度 → [E](#e)\n- 済んだ → [終了](#end)')].join('\n'),
+      [step('A', '- 1 → [B](#b)\n- 2 → [C](#c)\n- 3 → [D](#d)'), step('B', '- [E](#e)'), step('C', '- [E](#e)'), step('D', '- 戻る → [A](#a)\n- 進む → [E](#e)'), step('E', '- もう一度 → [E](#e)\n- 済んだ → [End](#end)')].join('\n'),
     ];
     for (const text of bodies) {
       for (const open of [new Set<string>(), 'all'] as const) {
