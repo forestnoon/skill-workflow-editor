@@ -1,8 +1,14 @@
 import * as vscode from 'vscode';
 
+/** タブで開いているファイル。「Markdown Preview」のような、文字のエディタ以外の開き方も含む。 */
+export function tabUri(tab: vscode.Tab | undefined): vscode.Uri | undefined {
+  const input = tab?.input;
+  return input instanceof vscode.TabInputText || input instanceof vscode.TabInputCustom ? input.uri : undefined;
+}
+
 /** uriを表示しているエディタの列。表示していなければ、最初の列。 */
 export function editorColumn(uri: vscode.Uri): vscode.ViewColumn {
-  const visible = vscode.window.visibleTextEditors.find((editor) => editor.document.uri.toString() === uri.toString());
+  const visible = vscode.window.tabGroups.all.find(({ activeTab }) => tabUri(activeTab)?.toString() === uri.toString());
   return visible?.viewColumn ?? vscode.ViewColumn.One;
 }
 
@@ -26,5 +32,5 @@ export async function openReference(skill: vscode.Uri, path: string): Promise<vo
 function isPreviewTab(uri: vscode.Uri): boolean {
   return vscode.window.tabGroups.all
     .flatMap(({ tabs }) => tabs)
-    .some(({ isPreview, input }) => isPreview && input instanceof vscode.TabInputText && input.uri.toString() === uri.toString());
+    .some((tab) => tab.isPreview && tabUri(tab)?.toString() === uri.toString());
 }

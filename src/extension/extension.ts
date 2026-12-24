@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { createSkill } from './create';
 import { exportDiagram, type ExportFormat } from './export';
 import { FORM_VIEW_ID, SkillFormView } from './form';
+import { tabUri } from './open';
 import { SkillPreview } from './preview';
 
 // VS CodeはSKILL.mdを、Markdownとは別の「skill」という言語として扱う。
@@ -39,10 +40,28 @@ export function activate(context: vscode.ExtensionContext): void {
   };
 
   /** フォームの対象にするのは、SKILL.mdか、プレビューを開いているMarkdownに限る。 */
-  const follow = (editor: vscode.TextEditor | undefined) => {
-    if (!editor) return;
-    const { uri, languageId } = editor.document;
+  const follow = (uri: vscode.Uri | undefined, languageId?: string) => {
+    if (!uri) return;
     if (languageId === 'skill' || uri.path.endsWith('/SKILL.md') || previews.has(uri.toString())) form.setTarget(uri);
+  };
+  const followEditor = (editor: vscode.TextEditor | undefined) => follow(editor?.document.uri, editor?.document.languageId);
+
+  /**
+   * 「Markdown Preview」で開いたファイルは、文字のエディタとしては見つからないため、タブからも探す。
+   * 対象がまだないときは、裏に隠れているタブも候補にする。
+   */
+  let activeUri: string | undefined;
+  const followTabs = () => {
+    const { all, activeTabGroup } = vscode.window.tabGroups;
+    if (!form.target) {
+      all.flatMap(({ tabs }) => tabs).forEach((tab) => follow(tabUri(tab)));
+      all.forEach(({ activeTab }) => follow(tabUri(activeTab)));
+    }
+    // 保存の印が付いたときなどにも呼ばれるので、別のファイルに切り替わったときだけ追いかける。
+    const uri = tabUri(activeTabGroup.activeTab);
+    if (uri?.toString() === activeUri) return;
+    activeUri = uri?.toString();
+    follow(uri);
   };
 
   /** 操作中のプレビュー、エディタ、フォームの順に、対象のMarkdownを探す。 */
@@ -66,7 +85,9 @@ export function activate(context: vscode.ExtensionContext): void {
     diagnostics,
     form,
     form.onDidSelect(highlight),
-    vscode.window.onDidChangeActiveTextEditor(follow),
+    vscode.window.onDidChangeActiveTextEditor(followEditor),
+    vscode.window.tabGroups.onDidChangeTabs(followTabs),
+    vscode.window.tabGroups.onDidChangeTabGroups(followTabs),
     vscode.window.registerWebviewViewProvider(FORM_VIEW_ID, form, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
@@ -88,5 +109,6 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('markdownSkillFramework.zoomReset', zoom(0)),
     { dispose: () => previews.forEach((preview) => preview.dispose()) },
   );
-  [...vscode.window.visibleTextEditors, vscode.window.activeTextEditor].forEach(follow);
+  [...vscode.window.visibleTextEditors, vscode.window.activeTextEditor].forEach(followEditor);
+  followTabs();
 }
