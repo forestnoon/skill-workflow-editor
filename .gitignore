@@ -1,6 +1,7 @@
 # 依存ライブラリと生成物
 node_modules/
 dist/
+skills/*/scripts/check.cjs
 coverage/
 *.vsix
 *.tsbuildinfo

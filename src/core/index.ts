@@ -1,4 +1,5 @@
 export { checkSkill } from './check';
+export { findMissing, type Missing } from './compare';
 export {
   EditError,
   addConnector,

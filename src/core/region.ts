@@ -1,39 +1,55 @@
 import type { Link, List, ListItem, RootContent } from 'mdast';
 import { toString } from 'mdast-util-to-string';
-import type { Section } from './parse';
+import { conditionBefore, inlineText, walk, type Section } from './parse';
 
 export interface Connector {
   item: ListItem;
   link: Link;
+  label: string;
+  /** 「条件 → [行き先](#…)」の条件。矢印がなければundefined。 */
+  condition?: string;
+  /** 条件の書式を残すための、書かれているままの条件の範囲。 */
+  conditionRange: { start: number; end: number };
 }
+
+/** 内容が箇条書きで終わるときに、進み先のリストと混ざらないよう間に置く1行。英語の「Next:」も同じ役割とみなす。 */
+export const LEAD = '次の進み先：';
 
 /** H2の本文を、自由に書ける「内容」と、末尾に並ぶ「進み先」に分けたもの。位置は文字数で表す。 */
 export interface Region {
   headingEnd: number;
   /** 内容の範囲。内容がなければundefined。 */
   content: { start: number; end: number } | undefined;
+  /** 進み先のリストの前に、間に置く1行（LEAD）があるか。 */
+  lead: boolean;
   connectors: Connector[];
 }
 
-/** 本文の最後のリストのうち、ページ内リンクだけの項目が末尾に続いている部分を「進み先」とみなす。 */
+/**
+ * 本文の最後のリストのうち、「条件 → [行き先](#…)」かページ内リンクだけの項目が、
+ * 末尾に続いている部分を「進み先」とみなす。
+ */
 export function regionOf(source: string, { heading, body }: Section): Region {
   const last = body.at(-1);
   const items = last && isBulletList(last) ? last.children : [];
   const connectors: Connector[] = [];
   for (const item of items.toReversed()) {
-    const link = onlyLink(item);
-    if (!link) break;
-    connectors.unshift({ item, link });
+    const connector = connectorOf(source, item);
+    if (!connector) break;
+    connectors.unshift(connector);
   }
 
   const plain = items[items.length - connectors.length - 1];
-  const lastContent = connectors.length ? (plain ?? body.at(-2)) : last;
+  const previous = body.at(-2);
+  const lead = Boolean(connectors.length && !plain && previous && isLead(previous));
+  const lastContent = connectors.length ? (plain ?? body.at(lead ? -3 : -2)) : last;
   return {
     headingEnd: heading.position!.end.offset!,
     content: lastContent && {
       start: lineStart(source, body[0]!.position!.start.offset!),
       end: lastContent.position!.end.offset!,
     },
+    lead,
     connectors,
   };
 }
@@ -44,7 +60,7 @@ export function contentOf(source: string, section: Section): string {
   return content ? normalize(source.slice(content.start, content.end)) : '';
 }
 
-/** 予約見出しでは、リンクだけの項目も進み先ではなく内容として扱う。 */
+/** 予約見出しでは、進み先の形をした項目も進み先ではなく内容として扱う。 */
 export function wholeContentOf(source: string, { body }: Section): string {
   if (!body.length) return '';
   return normalize(
@@ -64,9 +80,33 @@ export function lineStart(source: string, offset: number): number {
   return offset === 0 ? 0 : source.lastIndexOf('\n', offset - 1) + 1;
 }
 
-function onlyLink(item: ListItem): Link | undefined {
+function isLead(node: RootContent): boolean {
+  return node.type === 'paragraph' && /^(?:次の進み先|next(?: steps?)?)[：:]$/i.test(toString(node).trim());
+}
+
+/** 条件の中にリンクや改行があるものは、フォームで書き換えると失われるため、進み先ではなく内容として扱う。 */
+function connectorOf(source: string, item: ListItem): Connector | undefined {
   const [paragraph, ...others] = item.children;
   if (paragraph?.type !== 'paragraph' || others.length) return undefined;
-  const [only, ...rest] = paragraph.children.filter((child) => child.type !== 'text' || toString(child).trim());
-  return only?.type === 'link' && only.url.startsWith('#') && !rest.length ? only : undefined;
+  const link = paragraph.children.findLast((child) => child.type !== 'text' || child.value.trim());
+  if (link?.type !== 'link' || !link.url.startsWith('#')) return undefined;
+
+  const start = paragraph.position!.start.offset!;
+  const raw = source.slice(start, link.position!.start.offset);
+  const before = paragraph.children.slice(0, paragraph.children.indexOf(link));
+  const condition = conditionBefore(before.map((child) => toString(child)).join(''));
+  let plain = condition !== undefined || !raw.trim();
+  for (const child of before) {
+    walk(child, ({ type }) => {
+      if (type === 'link' || type === 'linkReference' || type === 'image' || type === 'imageReference') plain = false;
+    });
+  }
+  if (!plain || /\n/.test(raw)) return undefined;
+
+  const { children } = link;
+  const conditionRange =
+    condition === undefined
+      ? { start: children[0]?.position!.start.offset ?? start, end: children.at(-1)?.position!.end.offset ?? start }
+      : { start, end: start + raw.replace(/\s*(?:→|-+>)\s*$/, '').length };
+  return { item, link, label: inlineText(link), condition, conditionRange };
 }

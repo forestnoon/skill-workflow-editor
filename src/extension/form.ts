@@ -232,8 +232,7 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
     const path = relativePath(folder, file);
     if (!path) throw new EditError('Skillと一緒に配布できるよう、SKILL.mdと同じフォルダー以下のファイルを選んでください。');
     if (file.toString() === uri.toString()) throw new EditError('このファイル自身は参照資料にできません。');
-    const label = path.split('/').at(-1)!.replace(/(.)\.[^.]+$/, '$1');
-    await this.apply((source) => addReference(source, { step, path, label }));
+    await this.apply((source) => addReference(source, { step, path }));
     if (step === undefined) await this.select({ kind: 'section', name: 'references' });
     else await this.refresh();
   }

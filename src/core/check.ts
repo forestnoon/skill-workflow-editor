@@ -67,7 +67,7 @@ export function checkSkill(doc: SkillDocument): Problem[] {
         warning('no-path-to-end', `「${title}」から終了までたどり着けません。`, range, id);
       }
       if (edges.length > 1 && edges.some((edge) => !edge.label)) {
-        info('missing-condition', `「${title}」には、条件の書かれていない進み先があります。`, range, id);
+        info('missing-condition', `「${title}」には、条件の書かれていない進み先があります。「条件 → [行き先](#…)」の形で書いてください。`, range, id);
       }
     }
   }

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { checkSkill, parseSkill, renderSvg } from '../src/core';
+import { checkSkill, findMissing, parseSkill, renderSvg } from '../src/core';
 import { layoutSkill } from '../src/core/layout';
 import { measure, wrap } from '../src/core/text';
 
@@ -43,6 +43,21 @@ describe('コネクタ', () => {
     expect(edges('## A\n\n## B\n')).toEqual([]);
   });
 
+  it('矢印の前の文章を条件として読む', () => {
+    expect(edges('## A\n\n- **不備**がある → [B](#b)\n- [規程](a.md)に合う->[戻る](#a)\n- → [終了](#end)\n\n## B\n')).toEqual([
+      ['a', 'b', '不備がある'],
+      ['a', 'a', '規程に合う'],
+      ['a', 'end', ''],
+    ]);
+  });
+
+  it('1つの段落に並べた条件も、リンクと行ごとに分けて読む', () => {
+    expect(edges('## A\n説明する。\n急ぎ → [B](#b)、それ以外 → [終了](#end)。\n\n## B\n')).toEqual([
+      ['a', 'b', '急ぎ'],
+      ['a', 'end', 'それ以外'],
+    ]);
+  });
+
   it('予約見出しやH3へのリンクはコネクタにしない', () => {
     expect(edges('## A\n[注意](#notes) [詳細](#c)\n\n## B\n### C\n\n## Notes\n[A](#a)\n')).toEqual([]);
   });
@@ -61,6 +76,31 @@ describe('コネクタ', () => {
 
   it('参照形式のリンクとCRLFを扱える', () => {
     expect(edges('## A\r\n[次][x]\r\n\r\n## B\r\n\r\n[x]: #end\r\n')).toEqual([['a', 'end', '次']]);
+  });
+});
+
+describe('カードの説明文', () => {
+  it.each([
+    ['本文', '本文\n\n- 項目\n', '本文'],
+    ['番号付きリストから始まる', '1. 開く\n2. 調べる\n   - 詳細\n\n補足\n', '1. 開く 2. 調べる'],
+    ['資料のリストと参照の後に本文がある', '- [a](a.md)\n\n参照：[b](b.md)\n\n本文\n', '本文'],
+    ['進み先だけ', '- [B](#b)\n- 急ぎ → [B](#b)\n', ''],
+  ])('%s', (_, body, expected) => {
+    expect(skill(`## A\n\n${body}\n## B\n`).steps[0]!.summary).toBe(expected);
+  });
+});
+
+describe('元のSkillとの比較', () => {
+  it('書き直した文章から消えた、コードとリンクを見つける', () => {
+    const original = `${FRONTMATTER}## A\n\n\`npm test\`と\`残る\`を実行し、[規程](a.md)と[資料](./b.md)を読む。\n\n\`\`\`sh\nrun one\nrun two\n\`\`\`\n`;
+    const rewritten = `${FRONTMATTER}## A\n\n\`残る\`、[b](b.md)\n\n\`\`\`sh\n  run one\n\`\`\`\n`;
+    expect(findMissing(original, rewritten)).toEqual([
+      { kind: 'code', text: 'npm test', line: 7 },
+      { kind: 'link', text: 'a.md', line: 7 },
+      { kind: 'code', text: 'run two', line: 9 },
+    ]);
+    expect(findMissing(original, original)).toEqual([]);
+    expect(findMissing(original, original.replace('テスト用', '別')).map(({ kind }) => kind)).toEqual(['frontmatter']);
   });
 });
 
@@ -147,6 +187,15 @@ describe('描画', () => {
   it('つながりが足りないステップを、カードの上でも知らせる', () => {
     const { steps } = layoutSkill(skill('## A\n[B](#b) [x](#end)\n\n## B\n\n## C\n[終了](#end)\n'));
     expect(steps.map((node) => node.notice)).toEqual(['条件が書かれていません', '進み先が未定です', 'どこからもたどり着けません']);
+  });
+
+  it('資料は5件まで並べ、長いパスはファイル名を残す', () => {
+    const files = (count: number) => Array.from({ length: count }, (_, index) => `- [f${index}](f${index}.md)`).join('\n');
+    const references = (body: string) => layoutSkill(skill(`## A\n\n${body}\n`)).steps[0]!.references;
+    expect(references(files(5))).toEqual(['f0', 'f1', 'f2', 'f3', 'f4']);
+    expect(references(files(6))).toEqual(['f0', 'f1', 'f2', 'f3', 'ほか2件']);
+    const path = 'references/very/long/folder/name/policy.md';
+    expect(references(`[${path}](${path}) [規程](a.md) [同じ](./a.md)`)).toEqual(['…/policy.md', '規程']);
   });
 
   it('自分自身へ戻る線は、カードの右辺から出て右辺へ戻る', () => {

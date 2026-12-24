@@ -1,4 +1,4 @@
-import { CARD, FONT, LINE_HEIGHT, PANEL, START_ID, layoutSkill, type Box, type EdgePath, type Point, type StepNode } from './layout';
+import { CARD, FONT, LINE_HEIGHT, PANEL, REFERENCE_INDENT, START_ID, layoutSkill, type Box, type EdgePath, type Point, type StepNode } from './layout';
 import type { SkillDocument } from './model';
 
 export type Theme = 'light' | 'dark';
@@ -130,7 +130,7 @@ function stepCard(node: StepNode, colors: Palette, interactive: boolean): string
         `<path d="M${num(x)} ${num(top)}h6l3 3v8h-9z" fill="none" stroke="${colors.link}" stroke-linejoin="round"/>`,
       );
     });
-    parts.push(text(node.references, x + 16, y, FONT.body, colors.link));
+    parts.push(text(node.references, x + REFERENCE_INDENT, y, FONT.body, colors.link));
     y += node.references.length * FONT.body * LINE_HEIGHT;
   }
 

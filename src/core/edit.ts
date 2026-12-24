@@ -1,8 +1,8 @@
 import GithubSlugger from 'github-slugger';
 import { isScalar, parseDocument, stringify, type YAMLMap } from 'yaml';
 import { END_ID, END_TITLE, RESERVED_HEADINGS, type ReservedName, type SkillDocument } from './model';
-import { analyzeSkill, conditionOf, decode, inlineText, walk, type Analysis, type Section } from './parse';
-import { contentOf, isBulletList, lineStart, normalize, regionOf, wholeContentOf } from './region';
+import { analyzeSkill, conditionOf, decode, inlineText, normalizePath, walk, type Analysis, type Section } from './parse';
+import { LEAD, contentOf, isBulletList, lineStart, normalize, regionOf, wholeContentOf } from './region';
 
 /** 元の文章のstartからendまでをtextに置き換える編集。 */
 export interface TextEdit {
@@ -165,7 +165,7 @@ export function addStep(source: string, options: { after?: string; title: string
       if (!after) return insertFirstStep(source, before, block);
       if (!connect) return insertBlock(source, endOf(after), block);
       const base = moved === undefined ? source : clearConnectors(source, after);
-      const linked = appendLinks(base, findStep(analyzeSkill(base), after.stepId!), [link(title, `#${id}`, escape)]);
+      const linked = appendConnector(base, findStep(analyzeSkill(base), after.stepId!), link(title, `#${id}`, escape));
       return insertBlock(linked, endOf(findStep(analyzeSkill(linked), after.stepId!)), block);
     },
     ({ doc }) =>
@@ -205,8 +205,12 @@ export function renameStep(source: string, id: string, value: string): TextEdit 
 export function setStepContent(source: string, id: string, value: string): TextEdit {
   const content = normalize(value);
   const before = analyzeSkill(source);
-  const { headingEnd, content: range } = regionOf(source, findStep(before, id));
-  const text = content.replace(/\n/g, eol(source));
+  const { headingEnd, content: range, connectors, lead } = regionOf(source, findStep(before, id));
+  const newline = eol(source);
+  const last = analyzeSkill(`## x\n\n${content}\n`).sections[0]?.body.at(-1);
+  // 進み先のリストは直前の箇条書きとつながってしまうため、間に1行を置く。
+  const separate = connectors.length && last && isBulletList(last) && !lead;
+  const text = content.replace(/\n/g, newline) + (separate ? newline.repeat(2) + LEAD : '');
 
   return attempt(
     source,
@@ -215,7 +219,7 @@ export function setStepContent(source: string, id: string, value: string): TextE
       if (!content) return source.slice(0, headingEnd) + source.slice(range.end);
       const rest = source.slice(range.end);
       // 箇条書きの途中で内容と進み先が分かれている場合も、進み先が内容に取り込まれないようにする。
-      const gap = /^[ \t]*\r?\n[ \t]*\S/.test(rest) ? eol(source) : '';
+      const gap = /^[ \t]*\r?\n[ \t]*\S/.test(rest) ? newline : '';
       return source.slice(0, range.start) + text + gap + rest;
     },
     (after, result) =>
@@ -282,7 +286,7 @@ export function addConnector(source: string, { from, to }: { from: string; to: s
   if (hasEdge(before.doc, from, to, '')) throw new EditError(`「${titleOf(before, to)}」は、すでに進み先になっています。`);
   return attempt(
     source,
-    (escape) => appendLinks(source, section, [link(titleOf(before, to), `#${to}`, escape)]),
+    (escape) => appendConnector(source, section, link(titleOf(before, to), `#${to}`, escape)),
     ({ doc }) =>
       sameFlow(before.doc, doc, from) && preserves(before.doc, doc) && hasEdge(doc, from, to, ''),
   );
@@ -297,24 +301,21 @@ export function updateConnector(
   const label = singleLine(options.label);
   const before = analyzeSkill(source);
   const connector = findConnector(source, before, from, index);
-  const title = titleOf(before, to);
-  if (label && !conditionOf(label, to, title)) {
-    throw new EditError('進み先の名前と同じ文言は、条件として使えません。別の言い方にしてください。');
-  }
   const keys = connectorKeys(source, before, from);
   const expected = keys.with(index, connectorKey(label, to));
   if (keys.toSpliced(index, 1).includes(connectorKey(label, to))) throw new EditError('同じ条件と進み先の組が、すでにあります。');
   // 条件を変えていなければ、太字などの書式を残す。
-  const { children, position } = connector.link;
-  const raw = source.slice(children[0]?.position!.start.offset, children.at(-1)?.position!.end.offset);
-  const unchanged = inlineText(connector.link) === label;
+  const { conditionRange, item, link: node } = connector;
+  const unchanged = (connector.condition ?? connector.label) === label;
+  const raw = source.slice(conditionRange.start, conditionRange.end);
 
   return attempt(
     source,
     (escape) =>
-      source.slice(0, position!.start.offset) +
-      (unchanged ? `[${raw}](#${to})` : link(label || title, `#${to}`, escape)) +
-      source.slice(position!.end.offset),
+      source.slice(0, item.children[0]!.position!.start.offset) +
+      (label && `${unchanged ? raw : escape(label)} → `) +
+      link(titleOf(before, to), `#${to}`, escape) +
+      source.slice(node.position!.end.offset),
     (after, result) => sameFlow(before.doc, after.doc, from) && same(connectorKeys(result, after, from), expected),
   );
 }
@@ -331,7 +332,7 @@ export function connectInOrder(source: string): TextEdit {
       // 後ろから書き加えて、前のステップの位置がずれないようにする。
       steps.reduceRight(
         (text, step, index) =>
-          appendLinks(text, findStep(before, step.id), [link(titleOf(before, targets[index]!), `#${targets[index]}`, escape)]),
+          appendConnector(text, findStep(before, step.id), link(titleOf(before, targets[index]!), `#${targets[index]}`, escape)),
         source,
       ),
     ({ doc }) =>
@@ -364,12 +365,13 @@ export function removeConnector(source: string, options: { from: string; index: 
 
 // ---- 参照資料 ----
 
-/** 参照資料を加える。stepを省くとReferencesに書き、見出しがなければ末尾に作る。 */
-export function addReference(source: string, options: { step?: string; path: string; label: string }): TextEdit {
-  const { path } = options;
-  const label = options.label.trim();
-  if (!label) throw new EditError('資料の名前を入力してください。');
-
+/**
+ * 参照資料を加える。どのファイルを読むのかが文章からも分かるよう、パスをそのままリンクの文言にする。
+ * 仕様で実行用と決まっているscripts/のファイルは、中身を読む資料と区別して「実行」と書く。
+ * stepを省くとReferencesに書き、見出しがなければ末尾に作る。
+ */
+export function addReference(source: string, options: { step?: string; path: string }): TextEdit {
+  const path = normalizePath(options.path);
   const before = analyzeSkill(source);
   const url = encodePath(path);
 
@@ -381,26 +383,26 @@ export function addReference(source: string, options: { step?: string; path: str
     }
     return attempt(
       source,
-      (escape) => insertBlock(source, content?.end ?? headingEnd, `参照：${link(label, url, escape)}`),
+      (escape) => insertBlock(source, content?.end ?? headingEnd, `${/^scripts\//.test(path) ? '実行' : '参照'}：${link(path, url, escape)}`),
       ({ doc }) =>
         preserves(before.doc, doc) &&
-        references(doc).some((reference) => reference.path === path && reference.label === label),
+        references(doc).some((reference) => reference.path === path && reference.label === path),
     );
   }
 
   const section = before.sections.find((candidate) => candidate.reserved === 'references');
   const items = (doc: SkillDocument) =>
     doc.reserved.filter((reserved) => reserved.name === 'references').flatMap((reserved) => reserved.items);
-  if (section && wholeContentOf(source, section).includes(`](${url})`)) {
+  if (section?.references.some((reference) => reference.path === path)) {
     throw new EditError('Referencesに、同じ資料がすでにあります。');
   }
   return attempt(
     source,
     (escape) => {
-      const item = link(label, url, escape);
-      return section ? appendLinks(source, section, [item]) : insertSection(source, before, 'references', `- ${item}`);
+      const item = link(path, url, escape);
+      return section ? appendItem(source, section, item) : insertSection(source, before, 'references', `- ${item}`);
     },
-    ({ doc }) => preserves(before.doc, doc) && same(items(doc), [...items(before.doc), label]),
+    ({ doc }) => preserves(before.doc, doc) && same(items(doc), [...items(before.doc), path]),
   );
 }
 
@@ -447,7 +449,7 @@ function reasonFor(content: string): string {
   if (titleNode || sections.length) return '「#」と「##」の見出しは、内容の中では使えません。「###」以下を使ってください。';
   const probe = `## x\n\n${content}\n`;
   if (regionOf(probe, analyzeSkill(probe).sections[0]!).connectors.length) {
-    return 'ページ内リンクだけの項目は、「次の進み先」に追加してください。';
+    return '「条件 → [行き先](#…)」の項目は、「次の進み先」に追加してください。';
   }
   return BROKEN_STRUCTURE;
 }
@@ -489,9 +491,9 @@ function findConnector(source: string, analysis: Analysis, from: string, index: 
 }
 
 function connectorKeys(source: string, analysis: Analysis, id: string): string[] {
-  return regionOf(source, findStep(analysis, id)).connectors.map(({ link: node }) => {
-    const to = decode(node.url.slice(1));
-    return connectorKey(conditionOf(inlineText(node), to, titleOf(analysis, to)), to);
+  return regionOf(source, findStep(analysis, id)).connectors.map((connector) => {
+    const to = decode(connector.link.url.slice(1));
+    return connectorKey(conditionOf(connector, to, titleOf(analysis, to)), to);
   });
 }
 
@@ -514,17 +516,23 @@ function insertFirstStep(source: string, { sections }: Analysis, heading: string
   return insertBlock(source, source.trimEnd().length, heading);
 }
 
-/** 本文がリストで終わっていれば同じ書き方で項目を続け、そうでなければ新しいリストを作る。 */
-function appendLinks(source: string, section: Section, links: string[]): string {
+/** 進み先のリストに続ける。まだなければ、内容の箇条書きと混ざらないように新しいリストを作る。 */
+function appendConnector(source: string, section: Section, item: string): string {
   const last = section.body.at(-1);
-  if (!last || !isBulletList(last)) {
-    return insertBlock(source, endOf(section), links.map((item) => `- ${item}`).join(eol(source)));
-  }
+  const mixed = last && isBulletList(last) && !regionOf(source, section).connectors.length;
+  return mixed
+    ? insertBlock(source, endOf(section), [LEAD, '', `- ${item}`].join(eol(source)))
+    : appendItem(source, section, item);
+}
+
+/** 本文がリストで終わっていれば同じ書き方で項目を続け、そうでなければ新しいリストを作る。 */
+function appendItem(source: string, section: Section, content: string): string {
+  const last = section.body.at(-1);
+  if (!last || !isBulletList(last)) return insertBlock(source, endOf(section), `- ${content}`);
   const item = last.children.at(-1)!.position!;
   const start = item.start.offset!;
   const indent = source.slice(lineStart(source, start), start);
-  const text = links.map((content) => `${eol(source)}${indent}${source[start]} ${content}`).join('');
-  return splice(source, item.end.offset!, text);
+  return splice(source, item.end.offset!, `${eol(source)}${indent}${source[start]} ${content}`);
 }
 
 /** 末尾に並ぶ進み先のリストを取り除く。 */
@@ -628,7 +636,7 @@ function singleLine(value: string): string {
 }
 
 function escapeMarkdown(text: string): string {
-  return text.replace(/[\\`*_[\]<>&#~!]/g, '\\$&');
+  return text.replace(/[\\`*_[\]<>&#~!]|^[-+]|(?<=^\d+)[.)]/g, '\\$&');
 }
 
 /** 日本語は読めるまま残し、リンク先として書けない文字だけを変換する。 */

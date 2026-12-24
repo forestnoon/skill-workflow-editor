@@ -1,5 +1,5 @@
 import GithubSlugger from 'github-slugger';
-import type { Heading, Nodes, Root, RootContent } from 'mdast';
+import type { Heading, Nodes, Paragraph, Root, RootContent } from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { frontmatterFromMarkdown } from 'mdast-util-frontmatter';
 import { toString } from 'mdast-util-to-string';
@@ -26,6 +26,8 @@ export interface Section {
   /** 予約見出しの場合は空。 */
   stepId?: string;
   reserved?: ReservedName;
+  /** 本文からリンクしているファイル。 */
+  references: FileReference[];
 }
 
 export interface Analysis {
@@ -40,6 +42,8 @@ export interface Analysis {
 
 interface Link {
   label: string;
+  /** 「条件 → [行き先](#…)」の条件。矢印がなければundefined。 */
+  condition?: string;
   url: string;
   range: Range;
 }
@@ -64,6 +68,8 @@ export function analyzeSkill(source: string): Analysis {
 
   for (const section of sections) {
     const { heading, body } = section;
+    const links = collectLinks(body, definitions);
+    section.references = links.filter((link) => isFilePath(link.url)).map(toFileReference);
     const name = reservedName(heading);
     if (name) {
       section.reserved = name;
@@ -72,13 +78,12 @@ export function analyzeSkill(source: string): Analysis {
     }
     const id = anchors.get(heading)!;
     section.stepId = id;
-    const links = body.flatMap((node) => collectLinks(node, definitions));
     stepLinks.set(id, links.filter((link) => link.url.startsWith('#')));
     steps.push({
       id,
       title: inlineText(heading),
       summary: summarize(body),
-      references: links.filter((link) => isFilePath(link.url)).map(toFileReference),
+      references: section.references,
       range: rangeOf(heading),
     });
   }
@@ -107,7 +112,7 @@ function connect(steps: Step[], stepLinks: Map<string, Link[]>, anchors: Set<str
     for (const link of stepLinks.get(step.id) ?? []) {
       const target = decode(link.url.slice(1));
       if (target === END_ID || titles.has(target)) {
-        const edge = { from: step.id, to: target, label: conditionOf(link.label, target, titles.get(target)) };
+        const edge = { from: step.id, to: target, label: conditionOf(link, target, titles.get(target)) };
         if (!edges.some((e) => e.from === edge.from && e.to === edge.to && e.label === edge.label)) {
           edges.push(edge);
         }
@@ -121,10 +126,24 @@ function connect(steps: Step[], stepLinks: Map<string, Link[]>, anchors: Set<str
   return { edges, brokenLinks };
 }
 
-/** リンクの文言が行き先の名前と同じなら、条件なしで進むものとして空文字を返す。 */
-export function conditionOf(label: string, target: string, title: string | undefined): string {
+/**
+ * 矢印の前に書かれた条件を返す。矢印がなければ、行き先の名前と違うリンクの文言を条件とみなす。
+ * 条件なしで進む場合は空文字を返す。
+ */
+export function conditionOf(
+  { label, condition }: Pick<Link, 'label' | 'condition'>,
+  target: string,
+  title: string | undefined,
+): string {
+  if (condition !== undefined) return condition;
   const unconditional = target === END_ID ? label === END_TITLE || label.toLowerCase() === END_ID : label === title;
   return unconditional ? '' : label;
+}
+
+/** 矢印で終わる文章から、矢印を除いた条件を取り出す。矢印で終わらなければundefined。 */
+export function conditionBefore(text: string): string | undefined {
+  const match = /^(.*?)\s*(?:→|-+>)\s*$/s.exec(text);
+  return match ? match[1]!.trim().replace(/\s+/g, ' ') : undefined;
 }
 
 /** GitHubは全階層の見出しを通して重複を数えるため、H2以外も含めてアンカーを求める。 */
@@ -150,7 +169,7 @@ function splitSections(root: Root) {
       titleNode ??= node;
       current = undefined;
     } else if (node.type === 'heading' && node.depth === 2) {
-      current = { heading: node, body: [] };
+      current = { heading: node, body: [], references: [] };
       sections.push(current);
     } else {
       current?.body.push(node);
@@ -180,17 +199,25 @@ function reservedName(heading: Heading): ReservedName | undefined {
   return RESERVED_HEADINGS.find((name) => name === text);
 }
 
-function collectLinks(node: Nodes, definitions: Map<string, string>): Link[] {
+function collectLinks(body: RootContent[], definitions: Map<string, string>): Link[] {
   const links: Link[] = [];
-  walk(node, (child) => {
+  /** 同じ行の、直前のページ内リンクより後ろにある文章。 */
+  let before = '';
+  const visit = (node: Nodes): void => {
+    if (node.type === 'paragraph' || node.type === 'heading' || node.type === 'tableCell') before = '';
     const url =
-      child.type === 'link'
-        ? child.url
-        : child.type === 'linkReference'
-          ? definitions.get(child.identifier)
-          : undefined;
-    if (url) links.push({ label: inlineText(child), url, range: rangeOf(child) });
-  });
+      node.type === 'link' ? node.url : node.type === 'linkReference' ? definitions.get(node.identifier) : undefined;
+    if (url) links.push({ label: inlineText(node), condition: conditionBefore(before), url, range: rangeOf(node) });
+    if (url?.startsWith('#')) {
+      before = '';
+    } else if (!url && 'children' in node) {
+      node.children.forEach(visit);
+    } else {
+      const text = before + (node.type === 'break' ? '\n' : toString(node));
+      before = text.slice(text.lastIndexOf('\n') + 1).replace(links.length ? /^[\s、。，．,;；]+/ : /^\s+/, '');
+    }
+  };
+  body.forEach(visit);
   return links;
 }
 
@@ -199,24 +226,34 @@ function isFilePath(url: string): boolean {
 }
 
 function toFileReference({ label, url, range }: Link): FileReference {
-  const path = decode(url.replace(/[?#].*$/, ''));
+  const path = normalizePath(decode(url.replace(/[?#].*$/, '')));
   return { label: label || path, path, range };
 }
 
-/** リンクだけの段落や「参照：」とリンクだけの段落は、説明文としては採らない。 */
+/** `./a.md`と`a.md`を同じ資料として扱えるように揃える。 */
+export function normalizePath(path: string): string {
+  return path.replace(/^(?:\.\/+)+(?=.)/, '').replace(/\/(?:\.\/+)+/g, '/');
+}
+
+/** 最初の段落を説明文とする。箇条書きから始まる場合は、その項目を並べる。 */
 function summarize(body: RootContent[]): string {
-  const paragraph = body.find(
-    (node) =>
-      node.type === 'paragraph' &&
-      !/^(\S{0,10}[：:])?$/.test(
-        node.children
-          .filter((child) => child.type !== 'link')
-          .map((child) => toString(child))
-          .join('')
-          .trim(),
-      ),
-  );
-  return paragraph ? inlineText(paragraph) : '';
+  for (const node of body) {
+    if (node.type === 'paragraph' && isProse(node)) return inlineText(node);
+    if (node.type !== 'list') continue;
+    const items = node.children.flatMap(({ children: [first] }) => (first?.type === 'paragraph' && isProse(first) ? [first] : []));
+    const start = node.start ?? 1;
+    if (items.length) {
+      return items.map((item, index) => `${node.ordered ? `${start + index}. ` : '・'}${inlineText(item)}`).join(' ');
+    }
+  }
+  return '';
+}
+
+/** リンクだけの文章、「参照：」とリンクだけの文章、進み先は、説明文としては採らない。 */
+function isProse({ children }: Paragraph): boolean {
+  if (children.some((child) => child.type === 'link' && child.url.startsWith('#') && children.at(-1) === child)) return false;
+  const rest = children.filter((child) => child.type !== 'link').map((child) => toString(child));
+  return !/^(\S{0,10}[：:])?$/.test(rest.join('').trim());
 }
 
 function toItems(node: RootContent): string[] {

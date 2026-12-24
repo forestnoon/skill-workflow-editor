@@ -1,6 +1,6 @@
 import dagre from '@dagrejs/dagre';
 import { checkSkill } from './check';
-import { END_ID, END_TITLE, type ReservedName, type SkillDocument, type Step } from './model';
+import { END_ID, END_TITLE, type FileReference, type ReservedName, type SkillDocument, type Step } from './model';
 import { orderByDocument } from './order';
 import { measure, wrap } from './text';
 
@@ -15,6 +15,9 @@ const MIN_WIDTH = 440;
 const SECTION_GAP = 28;
 const LABEL_MAX_WIDTH = 170;
 const MAX_PANEL_ITEMS = 6;
+const MAX_REFERENCES = 5;
+/** 資料名の前に置くアイコンの幅。 */
+export const REFERENCE_INDENT = 16;
 
 export interface Point {
   x: number;
@@ -271,9 +274,9 @@ function measureStep(step: Step, notice: string | undefined): StepNode {
   const inner = CARD.width - CARD.padX * 2;
   const title = wrap(step.title, inner, FONT.step, 2);
   const summary = wrap(step.summary, inner, FONT.body, 2);
-  const labels = [...new Set(step.references.map((reference) => reference.label))];
-  const references = labels.slice(0, 3).map((label) => wrap(label, inner - 18, FONT.body, 1)[0] ?? '');
-  if (labels.length > 3) references[2] = `ほか${labels.length - 2}件`;
+  const files = step.references.filter(({ path }, index, all) => all.findIndex((other) => other.path === path) === index);
+  const references = files.slice(0, MAX_REFERENCES).map((file) => referenceLabel(file, inner - REFERENCE_INDENT));
+  if (files.length > MAX_REFERENCES) references[MAX_REFERENCES - 1] = `ほか${files.length - MAX_REFERENCES + 1}件`;
 
   const height =
     CARD.padY * 2 +
@@ -282,6 +285,12 @@ function measureStep(step: Step, notice: string | undefined): StepNode {
     (references.length ? CARD.gap + references.length * FONT.body * LINE_HEIGHT : 0) +
     (notice ? CARD.gap + FONT.body * LINE_HEIGHT : 0);
   return { x: 0, y: 0, width: CARD.width, height, step, title, summary, references, notice };
+}
+
+/** パスが長いときは、フォルダーを省いてファイル名を残す。 */
+function referenceLabel({ label, path }: FileReference, width: number): string {
+  const long = label === path && measure(label, FONT.body) > width;
+  return wrap(long ? label.replace(/^.*\/(?=.)/, '…/') : label, width, FONT.body, 1)[0] ?? '';
 }
 
 function panelLines(items: string[], width: number): string[] {

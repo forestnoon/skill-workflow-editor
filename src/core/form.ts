@@ -48,9 +48,9 @@ export function readForm(source: string): SkillForm {
     }),
     steps: doc.steps.map((step) => {
       const section = sections.find((candidate) => candidate.stepId === step.id)!;
-      const connectors = regionOf(source, section).connectors.map(({ link }) => {
-        const to = decode(link.url.slice(1));
-        return { label: conditionOf(inlineText(link), to, titles.get(to)), to };
+      const connectors = regionOf(source, section).connectors.map((connector) => {
+        const to = decode(connector.link.url.slice(1));
+        return { label: conditionOf(connector, to, titles.get(to)), to };
       });
       const inlineConnectors = doc.edges
         .filter((edge) => edge.from === step.id && !connectors.some((c) => c.to === edge.to && c.label === edge.label))
