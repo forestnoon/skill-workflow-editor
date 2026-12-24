@@ -1,5 +1,4 @@
 import * as vscode from 'vscode';
-import { addFromPreview, type AddRequest } from './add';
 import { checkSkill, parseSkill, renderSvg, type Problem, type Theme } from '../core';
 
 const UPDATE_DELAY_MS = 150;
@@ -8,7 +7,8 @@ const PNG_TIMEOUT_MS = 15_000;
 type WebviewMessage =
   | { type: 'ready' }
   | { type: 'reveal'; line: number }
-  | { type: 'add'; request: AddRequest }
+  | { type: 'selectStep'; id: string }
+  | { type: 'addStep'; after: string }
   | { type: 'png'; id: number; data?: ArrayBuffer; error?: string };
 
 interface PngRequest {
@@ -18,6 +18,13 @@ interface PngRequest {
   reject(error: Error): void;
 }
 
+export interface PreviewHandlers {
+  onActive(): void;
+  onSelectStep(id: string): void;
+  /** afterは、その次にステップを加えるカード。先頭の場合は開始のID。 */
+  onAddStep(after: string): void;
+}
+
 /** 1つのMarkdownファイルに対応するプレビュー。 */
 export class SkillPreview {
   private readonly panel: vscode.WebviewPanel;
@@ -25,17 +32,18 @@ export class SkillPreview {
   private readonly subscriptions: vscode.Disposable[] = [];
   private timer: NodeJS.Timeout | undefined;
   private ready = false;
+  private highlighted: string | undefined;
   private nextRequestId = 0;
   private readonly pngRequests = new Map<number, PngRequest>();
 
   constructor(
     private currentDocument: vscode.TextDocument,
-    extensionUri: vscode.Uri,
+    media: vscode.Uri,
     private readonly diagnostics: vscode.DiagnosticCollection,
+    private readonly handlers: PreviewHandlers,
   ) {
     const document = currentDocument;
     this.uri = document.uri;
-    const media = vscode.Uri.joinPath(extensionUri, 'media');
     const folder = vscode.workspace.asRelativePath(document.uri, false).split('/').at(-2);
     this.panel = vscode.window.createWebviewPanel(
       'markdownSkillFramework.preview',
@@ -52,8 +60,10 @@ export class SkillPreview {
           this.sendPngRequests();
         } else if (message.type === 'reveal') {
           void this.revealLine(message.line);
-        } else if (message.type === 'add') {
-          void addFromPreview(this.uri, message.request);
+        } else if (message.type === 'selectStep') {
+          this.handlers.onSelectStep(message.id);
+        } else if (message.type === 'addStep') {
+          this.handlers.onAddStep(message.after);
         } else {
           this.receivePng(message.id, message.data, message.error);
         }
@@ -61,6 +71,7 @@ export class SkillPreview {
       // 隠れたWebviewは破棄され、次に表示されたとき改めて「ready」が届く。
       this.panel.onDidChangeViewState(() => {
         if (!this.panel.visible) this.ready = false;
+        if (this.panel.active) this.handlers.onActive();
       }),
       vscode.workspace.onDidChangeTextDocument((event) => {
         if (event.document.uri.toString() === this.uri.toString()) {
@@ -91,6 +102,13 @@ export class SkillPreview {
 
   get active(): boolean {
     return this.panel.active;
+  }
+
+  /** フォームで選択中のステップを、図の上でも目立たせる。 */
+  highlight(step: string | undefined): void {
+    if (this.highlighted === step) return;
+    this.highlighted = step;
+    void this.panel.webview.postMessage({ type: 'highlight', step });
   }
 
   /** SVGをPNGに変換する。描画はWebviewに任せるため、プレビューを表示してから行う。 */
@@ -144,6 +162,7 @@ export class SkillPreview {
     this.diagnostics.set(this.uri, problems.map(toDiagnostic));
     void this.panel.webview.postMessage({
       type: 'update',
+      step: this.highlighted,
       svg: renderSvg(doc, { theme: currentTheme(), interactive: true }),
       problems: problems.map(({ severity, message, range }) => ({ severity, message, line: range.start.line })),
     });
@@ -193,10 +212,6 @@ function html(webview: vscode.Webview, media: vscode.Uri): string {
 </head>
 <body>
   <header>
-    <div id="toolbar">
-      <button data-kind="step">＋ ステップ</button>
-      <button data-kind="reference">＋ 参照資料</button>
-    </div>
     <section id="problems" aria-live="polite"></section>
   </header>
   <main id="diagram"></main>

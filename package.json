@@ -1,7 +1,7 @@
 {
   "name": "markdown-skill-framework",
   "displayName": "Markdown Skill Framework",
-  "description": "SKILL.mdをワークフロー図としてプレビューし、SVGやPNGで書き出す",
+  "description": "SKILL.mdをフォームで組み立て、ワークフロー図として表示・書き出しする",
   "version": "0.1.0",
   "license": "MIT",
   "private": true,
@@ -20,7 +20,31 @@
     "virtualWorkspaces": true
   },
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "markdownSkillFramework",
+          "title": "Skill",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "markdownSkillFramework": [
+        {
+          "id": "markdownSkillFramework.form",
+          "type": "webview",
+          "name": "構成"
+        }
+      ]
+    },
     "commands": [
+      {
+        "command": "markdownSkillFramework.createSkill",
+        "title": "新しいSkillを作成",
+        "category": "Skill",
+        "icon": "$(new-file)"
+      },
       {
         "command": "markdownSkillFramework.showPreview",
         "title": "ワークフロー図のプレビューを開く",
@@ -75,6 +99,13 @@
         {
           "command": "markdownSkillFramework.exportPng",
           "group": "1@2"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "markdownSkillFramework.createSkill",
+          "when": "view == markdownSkillFramework.form",
+          "group": "navigation"
         }
       ]
     },

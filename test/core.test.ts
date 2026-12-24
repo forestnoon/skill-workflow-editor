@@ -103,7 +103,7 @@ describe('描画', () => {
 
   it('書き出し用の図には操作用の属性を含めず、毎回同じ内容になる', () => {
     const svg = renderSvg(parseSkill(example));
-    expect(svg).not.toMatch(/data-line|data-add|tabindex|role="button"/);
+    expect(svg).not.toMatch(/data-id|data-add|tabindex|role="button"/);
     expect(renderSvg(parseSkill(example))).toBe(svg);
   });
 

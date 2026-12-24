@@ -32,6 +32,9 @@ export interface Analysis {
   sections: Section[];
   /** H2以外も含む、すべての見出しのアンカー。 */
   anchors: Set<string>;
+  root: Root;
+  /** 図のタイトルになる、最初のH1。 */
+  titleNode?: Heading;
 }
 
 interface Link {
@@ -51,7 +54,7 @@ export function analyzeSkill(source: string): Analysis {
   });
 
   const { anchors, definitions } = collectTargets(root);
-  const { title, sections } = splitSections(root);
+  const { titleNode, sections } = splitSections(root);
   const matter = readFrontmatter(root);
 
   const steps: Step[] = [];
@@ -83,7 +86,7 @@ export function analyzeSkill(source: string): Analysis {
   const { edges, brokenLinks } = connect(steps, stepLinks, anchorSet);
 
   const doc: SkillDocument = {
-    title: title || matter?.name || '',
+    title: (titleNode && inlineText(titleNode)) || matter?.name || '',
     frontmatter: matter,
     steps,
     reserved,
@@ -91,7 +94,7 @@ export function analyzeSkill(source: string): Analysis {
     brokenLinks,
     lineCount: source.replace(/\r?\n$/, '').split('\n').length,
   };
-  return { doc, sections, anchors: anchorSet };
+  return { doc, sections, anchors: anchorSet, root, titleNode };
 }
 
 function connect(steps: Step[], stepLinks: Map<string, Link[]>, anchors: Set<string>) {
@@ -138,12 +141,12 @@ function collectTargets(root: Root) {
 }
 
 function splitSections(root: Root) {
-  let title = '';
+  let titleNode: Heading | undefined;
   let current: Section | undefined;
   const sections: Section[] = [];
   for (const node of root.children) {
     if (node.type === 'heading' && node.depth === 1) {
-      title ||= inlineText(node);
+      titleNode ??= node;
       current = undefined;
     } else if (node.type === 'heading' && node.depth === 2) {
       current = { heading: node, body: [] };
@@ -152,7 +155,7 @@ function splitSections(root: Root) {
       current?.body.push(node);
     }
   }
-  return { title, sections };
+  return { titleNode, sections };
 }
 
 function readFrontmatter(root: Root): Frontmatter | undefined {
@@ -234,19 +237,19 @@ function toItems(node: RootContent): string[] {
 }
 
 /** 改行を空白に置き換える。ただし日本語同士の間には空白を入れない。 */
-function inlineText(node: Nodes): string {
+export function inlineText(node: Nodes): string {
   return toString(node)
     .trim()
     .replace(/([^\x00-\xff])\s*\n\s*(?=[^\x00-\xff])/g, '$1')
     .replace(/\s+/g, ' ');
 }
 
-function walk(node: Nodes, visit: (node: Nodes) => void): void {
+export function walk(node: Nodes, visit: (node: Nodes) => void): void {
   visit(node);
   if ('children' in node) for (const child of node.children) walk(child, visit);
 }
 
-function decode(value: string): string {
+export function decode(value: string): string {
   try {
     return decodeURIComponent(value);
   } catch {

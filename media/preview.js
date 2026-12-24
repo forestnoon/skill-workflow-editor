@@ -13,7 +13,10 @@
     if (data.type === 'update') {
       // SVGは拡張機能側で文字をエスケープして生成している。
       diagram.innerHTML = data.svg;
+      highlight(data.step);
       showProblems(data.problems);
+    } else if (data.type === 'highlight') {
+      highlight(data.step);
     } else if (data.type === 'png') {
       toPng(data.svg).then(
         (png) => vscode.postMessage({ type: 'png', id: data.id, data: png }),
@@ -45,16 +48,17 @@
     }
   }
 
-  document.getElementById('toolbar').addEventListener('click', (event) => {
-    const { kind } = event.target.closest('button')?.dataset ?? {};
-    if (kind) vscode.postMessage({ type: 'add', request: { kind } });
-  });
+  function highlight(step) {
+    for (const card of diagram.querySelectorAll('.step')) {
+      card.classList.toggle('selected', card.dataset.id === step);
+    }
+  }
 
   function activate(target) {
     const add = target.closest('.add');
     const step = target.closest('.step');
-    if (add) vscode.postMessage({ type: 'add', request: { kind: 'menu', target: add.dataset.add } });
-    else if (step) reveal(step.dataset.line);
+    if (add) vscode.postMessage({ type: 'addStep', after: add.dataset.add });
+    else if (step) vscode.postMessage({ type: 'selectStep', id: step.dataset.id });
     return Boolean(add || step);
   }
 

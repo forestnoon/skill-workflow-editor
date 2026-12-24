@@ -12,27 +12,6 @@ header {
   border-bottom: 1px solid var(--vscode-panel-border);
 }
 
-#toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-#toolbar button {
-  padding: 4px 10px;
-  border: 1px solid var(--vscode-button-border, transparent);
-  border-radius: 2px;
-  background: var(--vscode-button-secondaryBackground);
-  color: var(--vscode-button-secondaryForeground);
-  font: inherit;
-  cursor: pointer;
-}
-
-#toolbar button:hover {
-  background: var(--vscode-button-secondaryHoverBackground);
-}
-
 #problems {
   max-height: 30vh;
   overflow-y: auto;
@@ -87,9 +66,14 @@ header {
 }
 
 .step:hover > rect,
+.step.selected > rect,
 .step:focus-visible > rect {
   stroke: var(--vscode-focusBorder);
   stroke-width: 2;
+}
+
+.step.selected > rect {
+  stroke-width: 3;
 }
 
 .add:hover > circle,

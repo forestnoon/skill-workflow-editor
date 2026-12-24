@@ -99,7 +99,7 @@ export function renderSvg(doc: SkillDocument, options: RenderOptions = {}): stri
     for (const node of layout.terminals) {
       if (node.id === START_ID) parts.push(addButton(node, node.id, '先頭にステップを追加', colors));
     }
-    parts.push(...layout.steps.map((node) => addButton(node, node.step.id, `「${node.step.title}」に追加`, colors)));
+    parts.push(...layout.steps.map((node) => addButton(node, node.step.id, `「${node.step.title}」の次にステップを追加`, colors)));
   }
 
   parts.push('</svg>');
@@ -132,7 +132,7 @@ function stepCard(node: StepNode, colors: Palette, interactive: boolean): string
   }
 
   const attributes = interactive
-    ? ` class="step" data-line="${node.step.range.start.line}" role="button" tabindex="0" aria-label="${escape(node.step.title)}"`
+    ? ` class="step" data-id="${escape(node.step.id)}" role="button" tabindex="0" aria-label="${escape(node.step.title)}"`
     : '';
   return `<g${attributes}>${parts.join('')}</g>`;
 }

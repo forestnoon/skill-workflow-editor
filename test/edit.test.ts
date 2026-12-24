@@ -1,11 +1,29 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { EditError, addBranch, addReference, addStep, checkSkill, parseSkill, validateStepTitle, type TextEdit } from '../src/core';
+import {
+  EditError,
+  addBranch,
+  addReference,
+  addStep,
+  applyTextEdit as apply,
+  checkSkill,
+  countOrphanedLinks,
+  parseSkill,
+  readForm,
+  removeConnector,
+  removeStep,
+  renameStep,
+  setFrontmatter,
+  setSection,
+  setStepContent,
+  setTitle,
+  unusedStepTitle,
+  updateConnector,
+} from '../src/core';
 
 const HEAD = '---\nname: sample\ndescription: テスト用\n---\n\n';
 const example = readFileSync(new URL('./fixtures/expense-approval/SKILL.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
-const apply = (source: string, { start, end, text }: TextEdit) => source.slice(0, start) + text + source.slice(end);
 const edges = (source: string) => parseSkill(source).edges.map(({ from, to, label }) => [from, to, label]);
 
 describe('ステップの追加', () => {
@@ -18,7 +36,6 @@ describe('ステップの追加', () => {
     const result = apply(example, addStep(example, { after: '上長承認を依頼する', title: '追加情報を求める', condition: '判断できない' }));
     expect(result).toContain('- [却下された](#差し戻す)\n- [判断できない](#追加情報を求める)\n\n## 追加情報を求める\n\n## 台帳に登録する');
     expect(checkSkill(parseSkill(result))).toEqual([]);
-    expect(() => addStep(example, { after: '上長承認を依頼する', title: 'X' })).toThrow(EditError);
   });
 
   it.each([
@@ -48,9 +65,9 @@ describe('ステップの追加', () => {
   it('使えない名前を理由付きで断る', () => {
     const source = '## A\n\n### 詳細\n';
     for (const title of ['', '  ', 'Notes', 'End', 'end!', 'a', '詳細', '！？', 'x\ny']) {
-      expect(validateStepTitle(source, title), title).toEqual(expect.any(String));
+      expect(() => addStep(source, { title }), title).toThrow(EditError);
     }
-    expect(validateStepTitle(source, 'B')).toBeUndefined();
+    expect(() => addStep(source, { title: 'B' })).not.toThrow();
   });
 
   it('閉じていないコードブロックの中には書き込まない', () => {
@@ -71,8 +88,8 @@ describe('分岐の追加', () => {
   });
 
   it('既存の分岐のリストに、同じ書き方で続ける', () => {
-    const source = '## A\n\n  * [x](#b)\n\n補足\n\n## B\n';
-    expect(apply(source, addBranch(source, { from: 'a', to: 'end', label: 'y' }))).toBe('## A\n\n  * [x](#b)\n  * [y](#end)\n\n補足\n\n## B\n');
+    const source = '## A\n\n  * [x](#b)\n\n## B\n';
+    expect(apply(source, addBranch(source, { from: 'a', to: 'end', label: 'y' }))).toBe('## A\n\n  * [x](#b)\n  * [y](#end)\n\n## B\n');
   });
 
   it('番号付きリストには混ぜない', () => {
@@ -130,4 +147,144 @@ it('追加した行だけの編集になり、その末尾で終わる', () => {
     expect(edit.start).toBe(edit.end);
     expect(edit.text).toBe('\n\n## 新規');
   }
+});
+
+describe('基本情報', () => {
+  it('該当する値だけを書き換え、ほかの項目やコメントを残す', () => {
+    const source = '---\n# メモ\nname: a # 名前\nallowed-tools:   Read\ndescription: >-\n  長い\n  説明\n---\n\n## A\n';
+    expect(apply(source, setFrontmatter(source, 'name', 'b'))).toBe(source.replace('name: a', 'name: b'));
+    expect(apply(source, setFrontmatter(source, 'description', '短い'))).toBe(source.replace('>-\n  長い\n  説明', '短い'));
+  });
+
+  it.each([
+    ['', '---\nname: x\n---\n'],
+    ['## A\n', '---\nname: x\n---\n\n## A\n'],
+    ['---\ndescription: d\n---\n', '---\nname: x\ndescription: d\n---\n'],
+    ['---\nname:\n---\n', '---\nname: x\n---\n'],
+    ['---\nname: ""\n---\n', '---\nname: x\n---\n'],
+    ['---\n---\n', '---\nname: x\n---\n'],
+    ['---\r\nname: a\r\n---\r\n', '---\r\nname: x\r\n---\r\n'],
+  ])('nameを設定する：%j', (source, expected) => {
+    expect(apply(source, setFrontmatter(source, 'name', 'x'))).toBe(expected);
+  });
+
+  it('YAMLとして特別な意味を持つ値も、そのまま読み戻せる', () => {
+    for (const value of ['a: b', '- x', '"引用"', '#x', 'true', '123', '', '改行を\n含む']) {
+      const result = readForm(apply(HEAD, setFrontmatter(HEAD, 'description', value)));
+      expect(result.description).toBe(value.replace('\n', ' '));
+    }
+  });
+
+  it('壊れたfrontmatterには触れない', () => {
+    expect(() => setFrontmatter('---\nname: "x\n---\n', 'name', 'y')).toThrow(EditError);
+  });
+
+  it('タイトルを加え、変え、取り除く', () => {
+    expect(apply('## A\n', setTitle('## A\n', 'T'))).toBe('# T\n\n## A\n');
+    expect(apply(HEAD, setTitle(HEAD, 'T'))).toContain('---\n\n# T');
+    expect(apply('# T\n\n## A\n', setTitle('# T\n\n## A\n', 'U'))).toBe('# U\n\n## A\n');
+    expect(apply('# T\n\n## A\n', setTitle('# T\n\n## A\n', ''))).toBe('## A\n');
+    expect(() => setTitle('## A\n', 'A')).toThrow(EditError);
+  });
+});
+
+describe('予約見出し', () => {
+  it('決まった順に加え、空にすると見出しごと取り除く', () => {
+    let source = '# T\n\n## A\n';
+    source = apply(source, setSection(source, 'references', '- r'));
+    source = apply(source, setSection(source, 'overview', '- o'));
+    source = apply(source, setSection(source, 'notes', '- n\n- m'));
+    expect(source).toBe('# T\n\n## Overview\n\n- o\n\n## A\n\n## Notes\n\n- n\n- m\n\n## References\n\n- r\n');
+    source = apply(source, setSection(source, 'notes', '変更'));
+    expect(source).toContain('## Notes\n\n変更\n\n## References');
+    for (const name of ['overview', 'notes', 'references'] as const) source = apply(source, setSection(source, name, ' \n'));
+    expect(source).toBe('# T\n\n## A\n');
+  });
+
+  it('見出しや閉じていないコードブロックを断る', () => {
+    expect(() => setSection('## A\n', 'overview', '## B')).toThrow('見出し');
+    expect(() => setSection('## A\n', 'overview', '```\nx')).toThrow('コードブロック');
+  });
+});
+
+describe('ステップの編集', () => {
+  it('名前を変えると、リンクも張り替える', () => {
+    const source = '## A\n\n[**B**へ](#b "t") と [x][r]\n\n## B\n\n- [戻る](#a)\n\n## Notes\n\n[B](#b)\n\n[r]: #b\n';
+    expect(apply(source, renameStep(source, 'b', '新 名'))).toBe(
+      '## A\n\n[**B**へ](#新-名 "t") と [x][r]\n\n## 新 名\n\n- [戻る](#a)\n\n## Notes\n\n[B](#新-名)\n\n[r]: #新-名\n',
+    );
+    expect(apply('## a\n', renameStep('## a\n', 'a', 'A'))).toBe('## A\n');
+    for (const title of ['', 'A', 'Notes', 'End']) expect(() => renameStep(source, 'b', title)).toThrow(EditError);
+  });
+
+  it('内容だけを書き換え、分岐と前後の文章を保つ', () => {
+    const result = apply(example, setStepContent(example, '内容を確認する', '\n1行目\n\n- 箇条書き\n'));
+    expect(result).toContain('## 内容を確認する\n\n1行目\n\n- 箇条書き\n\n- [不備がある](#差し戻す)');
+    expect(edges(result)).toEqual(edges(example));
+    expect(readForm(result).steps[1]!.content).toBe('1行目\n\n- 箇条書き');
+    const again = apply(result, setStepContent(result, '内容を確認する', '1行目\n\n- 箇条書き2'));
+    expect(readForm(again).steps[1]).toMatchObject({ content: '1行目\n\n- 箇条書き2', connectors: readForm(example).steps[1]!.connectors });
+  });
+
+  it.each([
+    ['## A\n\n## B\n', '本文', '## A\n\n本文\n\n## B\n'],
+    ['## A\n\n本文\n\n- [x](#b)\n\n## B\n', '', '## A\n\n- [x](#b)\n\n## B\n'],
+    ['## A\n- [x](#b)\n\n## B\n', '本文', '## A\n\n本文\n\n- [x](#b)\n\n## B\n'],
+    ['## A\r\n\r\nx\r\n', 'y\nz', '## A\r\n\r\ny\r\nz\r\n'],
+    ['## A\n\n- 項目\n- [x](#b)\n\n## B\n', '文章', '## A\n\n文章\n\n- [x](#b)\n\n## B\n'],
+  ])('内容を書き換える：%j', (source, content, expected) => {
+    expect(apply(source, setStepContent(source, 'a', content))).toBe(expected);
+  });
+
+  it('反映できない内容を理由付きで断る', () => {
+    const source = '## A\n\n## B\n';
+    expect(() => setStepContent(source, 'a', '## X')).toThrow('見出し');
+    expect(() => setStepContent(source, 'a', '文章\n---')).toThrow('見出し');
+    expect(() => setStepContent(source, 'a', '- [x](#b)')).toThrow('次の進み先');
+    expect(() => setStepContent(source, 'a', '```\nx')).toThrow('コードブロック');
+  });
+
+  it('取り除くと、進む先が1つならリンクをつなぎ替える', () => {
+    const source = '## A\n\n- [x](#b)\n- [y](#end)\n\n## B\n\n本文\n\n## C\n';
+    expect(countOrphanedLinks(source, 'b')).toBe(0);
+    expect(apply(source, removeStep(source, 'b'))).toBe('## A\n\n- [x](#c)\n- [y](#end)\n\n## C\n');
+    expect(countOrphanedLinks(example, '内容を確認する')).toBe(0);
+    expect(countOrphanedLinks(example, '上長承認を依頼する')).toBe(1);
+    expect(checkSkill(parseSkill(apply(example, removeStep(example, '上長承認を依頼する')))).map((p) => p.code)).toEqual(['broken-link']);
+    expect(apply('## A\n', removeStep('## A\n', 'a'))).toBe('');
+    expect(apply('## A\n\n## B\n', removeStep('## A\n\n## B\n', 'b'))).toBe('## A\n');
+  });
+
+  it('使われていない名前を選ぶ', () => {
+    expect(unusedStepTitle('')).toBe('新しいステップ');
+    expect(unusedStepTitle('## 新しいステップ\n\n## 新しいステップ2\n')).toBe('新しいステップ3');
+  });
+});
+
+describe('分岐の編集', () => {
+  const source = '## A\n\n説明\n\n* [**強調**](#b)\n* [y](#end)\n\n## B\n';
+
+  it('1行だけを書き換え、変えていない条件の書式を残す', () => {
+    expect(apply(source, updateConnector(source, { from: 'a', index: 0, label: '強調', to: 'a' }))).toBe(source.replace('#b', '#a'));
+    expect(apply(source, updateConnector(source, { from: 'a', index: 1, label: 'z]', to: 'end' }))).toBe(source.replace('[y]', '[z\\]]'));
+    expect(() => updateConnector(source, { from: 'a', index: 0, label: '', to: 'b' })).toThrow('条件');
+  });
+
+  it('1行ずつ取り除ける', () => {
+    const first = apply(source, removeConnector(source, { from: 'a', index: 0 }));
+    expect(first).toBe('## A\n\n説明\n\n* [y](#end)\n\n## B\n');
+    expect(apply(first, removeConnector(first, { from: 'a', index: 0 }))).toBe('## A\n\n説明\n\n## B\n');
+    expect(apply(source, removeConnector(source, { from: 'a', index: 1 }))).toBe(source.replace('\n* [y](#end)', ''));
+  });
+});
+
+it('フォームの値を取り出す', () => {
+  const form = readForm(example);
+  expect(form).toMatchObject({ name: 'expense-approval', title: '経費申請の処理' });
+  expect(form.sections.map((section) => section.exists)).toEqual([true, true, true, true]);
+  expect(form.steps[0]).toMatchObject({ content: '金額、申請者、用途を抜き出す。', connectors: [], autoTo: '内容を確認する' });
+  expect(form.steps[1]!.connectors).toHaveLength(3);
+  expect(form.steps[1]!.incoming).toEqual([{ from: '申請書を読み取る', label: '' }]);
+  const inline = readForm('## A\n\n[済んだら](#b)進む。\n\n## B\n').steps[0]!;
+  expect(inline).toMatchObject({ connectors: [], inlineConnectors: [{ label: '済んだら', to: 'b' }], autoTo: undefined });
 });
