@@ -1,0 +1,262 @@
+import dagre from '@dagrejs/dagre';
+import { END_ID, type ReservedName, type SkillDocument, type Step } from './model';
+import { measure, wrap } from './text';
+
+export const FONT = { title: 20, step: 14, body: 12, label: 12, panel: 12 } as const;
+export const LINE_HEIGHT = 1.5;
+export const START_ID = '#start';
+export const CARD = { width: 260, padX: 16, padY: 14, gap: 6 } as const;
+export const PANEL = { padX: 16, padY: 12, gap: 12 } as const;
+
+const MARGIN = 24;
+const MIN_WIDTH = 440;
+const SECTION_GAP = 28;
+const LABEL_MAX_WIDTH = 170;
+const MAX_PANEL_ITEMS = 6;
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/** x・yはすべて左上の座標。 */
+export interface Box extends Point {
+  width: number;
+  height: number;
+}
+
+export interface StepNode extends Box {
+  step: Step;
+  title: string[];
+  summary: string[];
+  references: string[];
+}
+
+export interface TerminalNode extends Box {
+  id: string;
+  label: string;
+}
+
+export interface EdgePath {
+  points: Point[];
+  /** 前のステップへ戻る線かどうか。 */
+  back: boolean;
+  label?: Box & { lines: string[] };
+}
+
+export interface Panel extends Box {
+  heading: string;
+  lines: string[];
+}
+
+export interface Layout {
+  width: number;
+  height: number;
+  title: (Point & { lines: string[] }) | undefined;
+  steps: StepNode[];
+  terminals: TerminalNode[];
+  edges: EdgePath[];
+  panels: Panel[];
+}
+
+const PANEL_HEADINGS: Record<ReservedName, string> = {
+  overview: '前提条件',
+  notes: '注意事項',
+  examples: '例',
+  references: '参照資料',
+};
+
+export function layoutSkill(doc: SkillDocument): Layout {
+  const flow = layoutFlow(doc);
+  const inner = Math.max(MIN_WIDTH, flow.width);
+  const panels: Panel[] = [];
+  let y = MARGIN;
+
+  let title: Layout['title'];
+  if (doc.title) {
+    const lines = wrap(doc.title, inner, FONT.title, 2);
+    title = { x: MARGIN, y, lines };
+    y += lines.length * FONT.title * LINE_HEIGHT + 12;
+  }
+
+  const addPanel = (name: ReservedName) => {
+    const items = doc.reserved.filter((section) => section.name === name).flatMap((section) => section.items);
+    if (!items.length) return;
+    const lines = panelLines(items, inner - PANEL.padX * 2);
+    const height = PANEL.padY * 2 + (lines.length + 1) * FONT.panel * LINE_HEIGHT + 4;
+    panels.push({ x: MARGIN, y, width: inner, height, heading: PANEL_HEADINGS[name], lines });
+    y += height + PANEL.gap;
+  };
+
+  addPanel('overview');
+  if (doc.steps.length) {
+    y += panels.length ? SECTION_GAP - PANEL.gap : 0;
+    const dx = MARGIN + (inner - flow.width) / 2;
+    translate(flow, dx, y);
+    y += flow.height + SECTION_GAP;
+  }
+  addPanel('notes');
+  addPanel('examples');
+  addPanel('references');
+
+  const bottom = Math.max(
+    title ? title.y + title.lines.length * FONT.title * LINE_HEIGHT : 0,
+    ...panels.map((panel) => panel.y + panel.height),
+    ...flow.terminals.map((node) => node.y + node.height),
+    ...flow.steps.map((node) => node.y + node.height),
+  );
+
+  return {
+    width: Math.ceil(inner + MARGIN * 2),
+    height: Math.ceil(bottom + MARGIN),
+    title,
+    steps: flow.steps,
+    terminals: flow.terminals,
+    edges: flow.edges,
+    panels,
+  };
+}
+
+interface Flow {
+  width: number;
+  height: number;
+  steps: StepNode[];
+  terminals: TerminalNode[];
+  edges: EdgePath[];
+}
+
+function layoutFlow(doc: SkillDocument): Flow {
+  const first = doc.steps[0];
+  if (!first) return { width: 0, height: 0, steps: [], terminals: [], edges: [] };
+
+  const graph = new dagre.graphlib.Graph({ multigraph: true });
+  graph.setGraph({ rankdir: 'TB', nodesep: 40, edgesep: 24, ranksep: 44 });
+  graph.setDefaultEdgeLabel(() => ({}));
+
+  const terminals = new Map<string, TerminalNode>();
+  const addTerminal = (id: string, label: string) => {
+    const node = { x: 0, y: 0, width: 72, height: 30, id, label };
+    terminals.set(id, node);
+    graph.setNode(id, { width: node.width, height: node.height });
+  };
+
+  // 登録順が配置の基準になるため、開始、ステップ、終了の順に加える。
+  addTerminal(START_ID, '開始');
+  const steps = new Map<string, StepNode>();
+  for (const step of doc.steps) {
+    const node = measureStep(step);
+    steps.set(step.id, node);
+    graph.setNode(step.id, { width: node.width, height: node.height });
+  }
+  if (doc.edges.some((edge) => edge.to === END_ID)) addTerminal(END_ID, '終了');
+
+  const order = new Map(doc.steps.map((step, index) => [step.id, index]));
+  const edges = [{ from: START_ID, to: first.id, label: '' }, ...doc.edges].map((edge, index) => {
+    const lines = edge.label ? wrap(edge.label, LABEL_MAX_WIDTH, FONT.label, 3) : [];
+    const width = lines.length ? Math.max(...lines.map((line) => measure(line, FONT.label))) + 12 : 0;
+    const height = lines.length ? lines.length * FONT.label * LINE_HEIGHT + 4 : 0;
+    graph.setEdge(edge.from, edge.to, { width, height, labelpos: 'c' }, String(index));
+    return { ...edge, lines, width, height, name: String(index) };
+  });
+
+  dagre.layout(graph);
+
+  for (const [id, node] of [...steps, ...terminals]) {
+    const { x, y } = graph.node(id) as Point;
+    node.x = x - node.width / 2;
+    node.y = y - node.height / 2;
+  }
+
+  const paths = edges.map((edge): EdgePath => {
+    const placed = graph.edge(edge.from, edge.to, edge.name) as { points: Point[]; x?: number; y?: number };
+    const from = order.get(edge.from);
+    const to = order.get(edge.to);
+    const loop = edge.from === edge.to ? steps.get(edge.from) : undefined;
+    if (loop) placed.y = loop.y + loop.height / 2;
+    return {
+      points: loop ? loopPoints(loop, placed.x!) : placed.points.map(({ x, y }) => ({ x, y })),
+      back: from !== undefined && to !== undefined && to <= from,
+      label: edge.lines.length
+        ? {
+            x: placed.x! - edge.width / 2,
+            y: placed.y! - edge.height / 2,
+            width: edge.width,
+            height: edge.height,
+            lines: edge.lines,
+          }
+        : undefined,
+    };
+  });
+
+  const flow: Flow = {
+    width: 0,
+    height: 0,
+    steps: [...steps.values()],
+    terminals: [...terminals.values()],
+    edges: paths,
+  };
+
+  // 戻る線やラベルがノードの外側を通ることがあるため、実際の範囲を測り直す。
+  const boxes: Box[] = [
+    ...flow.steps,
+    ...flow.terminals,
+    ...paths.flatMap((path) => (path.label ? [path.label] : [])),
+    ...paths.flatMap((path) => path.points.map((point) => ({ ...point, width: 0, height: 0 }))),
+  ];
+  const left = Math.min(...boxes.map((box) => box.x));
+  const top = Math.min(...boxes.map((box) => box.y));
+  flow.width = Math.max(...boxes.map((box) => box.x + box.width)) - left;
+  flow.height = Math.max(...boxes.map((box) => box.y + box.height)) - top;
+  translate(flow, -left, -top);
+  return flow;
+}
+
+/** 自分自身へ戻る線。カードの右辺から出て、ラベルの位置を通って右辺へ戻る。 */
+function loopPoints(node: Box, x: number): Point[] {
+  const right = node.x + node.width;
+  const bottom = node.y + node.height * 0.75;
+  const top = node.y + node.height * 0.25;
+  return [
+    { x: right, y: bottom },
+    { x, y: bottom },
+    { x, y: top },
+    { x: right, y: top },
+  ];
+}
+
+function measureStep(step: Step): StepNode {
+  const inner = CARD.width - CARD.padX * 2;
+  const title = wrap(step.title, inner, FONT.step, 2);
+  const summary = wrap(step.summary, inner, FONT.body, 2);
+  const labels = [...new Set(step.references.map((reference) => reference.label))];
+  const references = labels.slice(0, 3).map((label) => wrap(label, inner - 18, FONT.body, 1)[0] ?? '');
+  if (labels.length > 3) references[2] = `ほか${labels.length - 2}件`;
+
+  const height =
+    CARD.padY * 2 +
+    title.length * FONT.step * LINE_HEIGHT +
+    (summary.length ? CARD.gap + summary.length * FONT.body * LINE_HEIGHT : 0) +
+    (references.length ? CARD.gap + references.length * FONT.body * LINE_HEIGHT : 0);
+  return { x: 0, y: 0, width: CARD.width, height, step, title, summary, references };
+}
+
+function panelLines(items: string[], width: number): string[] {
+  const shown = items.length > MAX_PANEL_ITEMS ? items.slice(0, MAX_PANEL_ITEMS - 1) : items;
+  const lines = shown.flatMap((item) =>
+    wrap(item, width - FONT.panel, FONT.panel, 2).map((line, index) => (index ? `　${line}` : `・${line}`)),
+  );
+  if (shown.length < items.length) lines.push(`ほか${items.length - shown.length}件`);
+  return lines;
+}
+
+function translate(flow: Flow, dx: number, dy: number): void {
+  const points: Point[] = [
+    ...flow.steps,
+    ...flow.terminals,
+    ...flow.edges.flatMap((edge) => [...edge.points, ...(edge.label ? [edge.label] : [])]),
+  ];
+  for (const point of points) {
+    point.x += dx;
+    point.y += dy;
+  }
+}

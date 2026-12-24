@@ -1,0 +1,30 @@
+# 依存ライブラリと生成物
+node_modules/
+dist/
+coverage/
+*.vsix
+*.tsbuildinfo
+.vscode-test/
+
+# ログ
+*.log
+
+# 秘密情報
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# 個人ごとの設定（起動とビルドの設定だけは共有する）
+.vscode/*
+!.vscode/launch.json
+!.vscode/tasks.json
+.idea/
+.claude/settings.local.json
+CLAUDE.local.md
+
+# OSが作るファイル
+.DS_Store
+Thumbs.db
+desktop.ini

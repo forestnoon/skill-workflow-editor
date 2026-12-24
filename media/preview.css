@@ -1,0 +1,104 @@
+body {
+  margin: 0;
+  padding: 0;
+}
+
+header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 16px;
+  background: var(--vscode-editor-background);
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+#toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+#toolbar button {
+  padding: 4px 10px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 2px;
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  font: inherit;
+  cursor: pointer;
+}
+
+#toolbar button:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+#problems {
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
+#problems p {
+  margin: 0;
+  color: var(--vscode-descriptionForeground);
+}
+
+#problems ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#problems button {
+  width: 100%;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+#problems button:hover {
+  text-decoration: underline;
+}
+
+#problems .error {
+  color: var(--vscode-editorError-foreground);
+}
+
+#problems .warning {
+  color: var(--vscode-editorWarning-foreground);
+}
+
+#diagram {
+  padding: 16px;
+  text-align: center;
+}
+
+#diagram svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.step,
+.add {
+  cursor: pointer;
+}
+
+.step:hover > rect,
+.step:focus-visible > rect {
+  stroke: var(--vscode-focusBorder);
+  stroke-width: 2;
+}
+
+.add:hover > circle,
+.add:focus-visible > circle {
+  stroke: var(--vscode-focusBorder);
+  stroke-width: 3;
+}
+
+.step:focus,
+.add:focus {
+  outline: none;
+}

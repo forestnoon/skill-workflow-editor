@@ -1,0 +1,206 @@
+import * as vscode from 'vscode';
+import { addFromPreview, type AddRequest } from './add';
+import { checkSkill, parseSkill, renderSvg, type Problem, type Theme } from '../core';
+
+const UPDATE_DELAY_MS = 150;
+const PNG_TIMEOUT_MS = 15_000;
+
+type WebviewMessage =
+  | { type: 'ready' }
+  | { type: 'reveal'; line: number }
+  | { type: 'add'; request: AddRequest }
+  | { type: 'png'; id: number; data?: ArrayBuffer; error?: string };
+
+interface PngRequest {
+  svg: string;
+  sent: boolean;
+  resolve(data: Uint8Array): void;
+  reject(error: Error): void;
+}
+
+/** 1つのMarkdownファイルに対応するプレビュー。 */
+export class SkillPreview {
+  private readonly panel: vscode.WebviewPanel;
+  private readonly uri: vscode.Uri;
+  private readonly subscriptions: vscode.Disposable[] = [];
+  private timer: NodeJS.Timeout | undefined;
+  private ready = false;
+  private nextRequestId = 0;
+  private readonly pngRequests = new Map<number, PngRequest>();
+
+  constructor(
+    private currentDocument: vscode.TextDocument,
+    extensionUri: vscode.Uri,
+    private readonly diagnostics: vscode.DiagnosticCollection,
+  ) {
+    const document = currentDocument;
+    this.uri = document.uri;
+    const media = vscode.Uri.joinPath(extensionUri, 'media');
+    const folder = vscode.workspace.asRelativePath(document.uri, false).split('/').at(-2);
+    this.panel = vscode.window.createWebviewPanel(
+      'markdownSkillFramework.preview',
+      `ワークフロー図：${folder ?? document.fileName.split(/[\\/]/).at(-1)}`,
+      { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
+      { enableScripts: true, localResourceRoots: [media] },
+    );
+
+    this.subscriptions.push(
+      this.panel.webview.onDidReceiveMessage((message: WebviewMessage) => {
+        if (message.type === 'ready') {
+          this.ready = true;
+          this.update();
+          this.sendPngRequests();
+        } else if (message.type === 'reveal') {
+          void this.revealLine(message.line);
+        } else if (message.type === 'add') {
+          void addFromPreview(this.uri, message.request);
+        } else {
+          this.receivePng(message.id, message.data, message.error);
+        }
+      }),
+      // 隠れたWebviewは破棄され、次に表示されたとき改めて「ready」が届く。
+      this.panel.onDidChangeViewState(() => {
+        if (!this.panel.visible) this.ready = false;
+      }),
+      vscode.workspace.onDidChangeTextDocument((event) => {
+        if (event.document.uri.toString() === this.uri.toString()) {
+          this.currentDocument = event.document;
+          this.scheduleUpdate();
+        }
+      }),
+      vscode.window.onDidChangeActiveColorTheme(() => this.update()),
+    );
+    this.panel.onDidDispose(() => {
+      clearTimeout(this.timer);
+      this.pngRequests.forEach((request) => request.reject(new Error('プレビューが閉じられました。')));
+      this.diagnostics.delete(this.uri);
+      this.subscriptions.forEach((subscription) => subscription.dispose());
+    });
+
+    // 読み込みが終わるとWebviewから「ready」が届き、そこで最初の図を送る。
+    this.panel.webview.html = html(this.panel.webview, media);
+  }
+
+  get onDidDispose(): vscode.Event<void> {
+    return this.panel.onDidDispose;
+  }
+
+  get document(): vscode.TextDocument {
+    return this.currentDocument;
+  }
+
+  get active(): boolean {
+    return this.panel.active;
+  }
+
+  /** SVGをPNGに変換する。描画はWebviewに任せるため、プレビューを表示してから行う。 */
+  async toPng(svg: string): Promise<Uint8Array> {
+    const id = this.nextRequestId++;
+    let timeout: NodeJS.Timeout | undefined;
+    try {
+      return await new Promise<Uint8Array>((resolve, reject) => {
+        timeout = setTimeout(() => reject(new Error('画像への変換が時間内に終わりませんでした。')), PNG_TIMEOUT_MS);
+        this.pngRequests.set(id, { svg, sent: false, resolve, reject });
+        this.reveal();
+        this.sendPngRequests();
+      });
+    } finally {
+      clearTimeout(timeout);
+      this.pngRequests.delete(id);
+    }
+  }
+
+  reveal(): void {
+    this.panel.reveal(undefined, true);
+  }
+
+  dispose(): void {
+    this.panel.dispose();
+  }
+
+  private sendPngRequests(): void {
+    if (!this.ready) return;
+    for (const [id, request] of this.pngRequests) {
+      if (request.sent) continue;
+      request.sent = true;
+      void this.panel.webview.postMessage({ type: 'png', id, svg: request.svg });
+    }
+  }
+
+  private receivePng(id: number, data: ArrayBuffer | undefined, error: string | undefined): void {
+    const request = this.pngRequests.get(id);
+    if (data) request?.resolve(new Uint8Array(data));
+    else request?.reject(new Error(error ?? '画像に変換できませんでした。'));
+  }
+
+  private scheduleUpdate(): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.update(), UPDATE_DELAY_MS);
+  }
+
+  private update(): void {
+    const doc = parseSkill(this.currentDocument.getText());
+    const problems = checkSkill(doc);
+    this.diagnostics.set(this.uri, problems.map(toDiagnostic));
+    void this.panel.webview.postMessage({
+      type: 'update',
+      svg: renderSvg(doc, { theme: currentTheme(), interactive: true }),
+      problems: problems.map(({ severity, message, range }) => ({ severity, message, line: range.start.line })),
+    });
+  }
+
+  private async revealLine(line: number): Promise<void> {
+    const visible = vscode.window.visibleTextEditors.find(
+      (editor) => editor.document.uri.toString() === this.uri.toString(),
+    );
+    const position = new vscode.Position(line, 0);
+    const editor = await vscode.window.showTextDocument(this.uri, {
+      viewColumn: visible?.viewColumn ?? vscode.ViewColumn.One,
+      selection: new vscode.Range(position, position),
+    });
+    editor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+  }
+}
+
+function currentTheme(): Theme {
+  const { kind } = vscode.window.activeColorTheme;
+  return kind === vscode.ColorThemeKind.Dark || kind === vscode.ColorThemeKind.HighContrast ? 'dark' : 'light';
+}
+
+function toDiagnostic(problem: Problem): vscode.Diagnostic {
+  const { start, end } = problem.range;
+  const diagnostic = new vscode.Diagnostic(
+    new vscode.Range(start.line, start.character, end.line, end.character),
+    problem.message,
+    problem.severity === 'error' ? vscode.DiagnosticSeverity.Error : vscode.DiagnosticSeverity.Warning,
+  );
+  diagnostic.source = 'Skill';
+  diagnostic.code = problem.code;
+  return diagnostic;
+}
+
+function html(webview: vscode.Webview, media: vscode.Uri): string {
+  const file = (name: string) => webview.asWebviewUri(vscode.Uri.joinPath(media, name)).toString();
+  const csp = `default-src 'none'; style-src ${webview.cspSource}; img-src blob:; script-src ${webview.cspSource};`;
+  return `<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="${csp}">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="${file('preview.css')}">
+  <title>ワークフロー図</title>
+</head>
+<body>
+  <header>
+    <div id="toolbar">
+      <button data-kind="step">＋ ステップ</button>
+      <button data-kind="reference">＋ 参照資料</button>
+    </div>
+    <section id="problems" aria-live="polite"></section>
+  </header>
+  <main id="diagram"></main>
+  <script src="${file('preview.js')}"></script>
+</body>
+</html>`;
+}

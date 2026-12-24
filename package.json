@@ -1,0 +1,111 @@
+{
+  "name": "markdown-skill-framework",
+  "displayName": "Markdown Skill Framework",
+  "description": "SKILL.mdをワークフロー図としてプレビューし、SVGやPNGで書き出す",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Visualization"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": true
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "markdownSkillFramework.showPreview",
+        "title": "ワークフロー図のプレビューを開く",
+        "category": "Skill",
+        "icon": "$(type-hierarchy-sub)"
+      },
+      {
+        "command": "markdownSkillFramework.exportSvg",
+        "title": "ワークフロー図をSVGで書き出す",
+        "shortTitle": "SVGで書き出す",
+        "category": "Skill"
+      },
+      {
+        "command": "markdownSkillFramework.exportPng",
+        "title": "ワークフロー図をPNGで書き出す",
+        "shortTitle": "PNGで書き出す",
+        "category": "Skill"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "markdownSkillFramework.showPreview",
+          "when": "editorLangId == markdown || editorLangId == skill"
+        },
+        {
+          "command": "markdownSkillFramework.exportSvg",
+          "when": "editorLangId == markdown || editorLangId == skill || activeWebviewPanelId == 'markdownSkillFramework.preview'"
+        },
+        {
+          "command": "markdownSkillFramework.exportPng",
+          "when": "editorLangId == markdown || editorLangId == skill || activeWebviewPanelId == 'markdownSkillFramework.preview'"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "markdownSkillFramework.showPreview",
+          "when": "resourceFilename == SKILL.md",
+          "group": "navigation"
+        },
+        {
+          "submenu": "markdownSkillFramework.export",
+          "when": "activeWebviewPanelId == 'markdownSkillFramework.preview'",
+          "group": "navigation"
+        }
+      ],
+      "markdownSkillFramework.export": [
+        {
+          "command": "markdownSkillFramework.exportSvg",
+          "group": "1@1"
+        },
+        {
+          "command": "markdownSkillFramework.exportPng",
+          "group": "1@2"
+        }
+      ]
+    },
+    "submenus": [
+      {
+        "id": "markdownSkillFramework.export",
+        "label": "ワークフロー図を書き出す",
+        "icon": "$(export)"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node test/run.mjs"
+  },
+  "dependencies": {
+    "@dagrejs/dagre": "^3.1.5",
+    "github-slugger": "^2.0.0",
+    "mdast-util-from-markdown": "^2.1.0",
+    "mdast-util-frontmatter": "^2.0.1",
+    "mdast-util-to-string": "^4.0.0",
+    "micromark-extension-frontmatter": "^2.0.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/mdast": "^4.0.4",
+    "@types/node": "^26.6.12",
+    "@types/vscode": "1.100.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

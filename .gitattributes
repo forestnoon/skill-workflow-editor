@@ -1,0 +1,2 @@
+# どのOSでも改行コードをLFに揃える
+* text=auto eol=lf

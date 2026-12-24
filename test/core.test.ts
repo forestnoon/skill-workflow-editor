@@ -1,0 +1,151 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { checkSkill, parseSkill, renderSvg } from '../src/core';
+import { layoutSkill } from '../src/core/layout';
+import { measure, wrap } from '../src/core/text';
+
+const FRONTMATTER = '---\nname: sample\ndescription: テスト用\n---\n\n';
+const skill = (body: string) => parseSkill(FRONTMATTER + body);
+const edges = (body: string) => skill(body).edges.map(({ from, to, label }) => [from, to, label]);
+const codes = (source: string) => checkSkill(parseSkill(source)).map((problem) => problem.code);
+
+const spec = readFileSync(new URL('../SPEC.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const example = /````markdown\n([\s\S]*?)\n````/.exec(spec)![1]!;
+const fixture = readFileSync(new URL('./fixtures/expense-approval/SKILL.md', import.meta.url), 'utf8');
+
+describe('SPEC.mdの例', () => {
+  it('仕様に書いた通りの流れになり、問題も報告されない', () => {
+    const doc = parseSkill(example);
+    expect(doc.title).toBe('経費申請の処理');
+    expect(doc.edges.map(({ from, to, label }) => ({ from, to, label }))).toEqual([
+      { from: '申請書を読み取る', to: '内容を確認する', label: '' },
+      { from: '内容を確認する', to: '差し戻す', label: '不備がある' },
+      { from: '内容を確認する', to: '上長承認を依頼する', label: '不備がなく、10万円以上' },
+      { from: '内容を確認する', to: '台帳に登録する', label: '不備がなく、10万円未満' },
+      { from: '上長承認を依頼する', to: '台帳に登録する', label: '承認された' },
+      { from: '上長承認を依頼する', to: '差し戻す', label: '却下された' },
+      { from: '台帳に登録する', to: 'end', label: '登録が完了した' },
+      { from: '差し戻す', to: '申請書を読み取る', label: '再提出された' },
+      { from: '差し戻す', to: 'end', label: '取り下げられた' },
+    ]);
+    expect(doc.reserved.map((section) => section.name)).toEqual(['overview', 'notes', 'examples', 'references']);
+    expect(doc.steps[1]!.references.map((reference) => reference.path)).toEqual(['references/policy.md']);
+    expect(checkSkill(doc)).toEqual([]);
+  });
+
+  it('動作確認用のファイルと一致する', () => {
+    expect(fixture.replace(/\r\n/g, '\n').trimEnd()).toBe(example.trimEnd());
+  });
+});
+
+describe('コネクタ', () => {
+  it('リンクがなければ次のステップへ、最後は終了へつながる', () => {
+    expect(edges('## A\n\n## B\n')).toEqual([['a', 'b', ''], ['b', 'end', '']]);
+  });
+
+  it('予約見出しをまたいで次のステップへつながる', () => {
+    expect(edges('## A\n\n## Notes\n\n## B\n')).toEqual([['a', 'b', ''], ['b', 'end', '']]);
+  });
+
+  it('予約見出しやH3へのリンクはコネクタにしない', () => {
+    expect(edges('## A\n[注意](#notes) [詳細](#c)\n\n## B\n### C\n\n## Notes\n[A](#a)\n')).toEqual([
+      ['a', 'b', ''],
+      ['b', 'end', ''],
+    ]);
+  });
+
+  it('コードブロック内の見出しとリンクは無視する', () => {
+    expect(edges('## A\n```md\n## X\n[x](#x)\n```\n')).toEqual([['a', 'end', '']]);
+  });
+
+  it('アンカーをGitHubと同じ規則で解決する', () => {
+    expect(edges('## 1. Check it!\n[次](#送る確認)\n\n## 送る（確認）\n[戻る](#1-check-it)\n')).toEqual([
+      ['1-check-it', '送る確認', '次'],
+      ['送る確認', '1-check-it', '戻る'],
+    ]);
+    expect(edges('## A\n[次](#%E9%80%81%E3%82%8B)\n\n## 送る\n')[0]).toEqual(['a', '送る', '次']);
+  });
+
+  it('参照形式のリンクとCRLFを扱える', () => {
+    expect(edges('## A\r\n[次][x]\r\n\r\n## B\r\n\r\n[x]: #end\r\n')).toEqual([['a', 'end', '次'], ['b', 'end', '']]);
+  });
+});
+
+describe('チェック', () => {
+  it.each([
+    ['ステップがない', `${FRONTMATTER}## Overview\n`, ['no-steps']],
+    ['frontmatterがない', '## A\n', ['missing-frontmatter']],
+    ['frontmatterが壊れている', '---\nname: "x\n---\n## A\n', ['invalid-frontmatter']],
+    ['リンク切れ', `${FRONTMATTER}## A\n[x](#none)\n\n## B\n`, ['broken-link']],
+    ['ステップの重複', `${FRONTMATTER}## A\n\n## A\n`, ['duplicate-step']],
+    ['Endという名前', `${FRONTMATTER}## End\n`, ['reserved-end']],
+    ['予約見出しの重複', `${FRONTMATTER}## A\n\n## Notes\n\n## notes\n`, ['duplicate-reserved']],
+    ['たどり着けない', `${FRONTMATTER}## A\n[x](#end)\n\n## B\n`, ['unreachable-step']],
+    ['終わらない', `${FRONTMATTER}## A\n\n## B\n[x](#a)\n`, ['no-path-to-end', 'no-path-to-end']],
+    ['499行', `${FRONTMATTER}## A\n${'x\n'.repeat(493)}`, []],
+    ['500行', `${FRONTMATTER}## A\n${'x\n'.repeat(494)}`, ['too-long']],
+  ])('%s', (_, source, expected) => {
+    expect(codes(source)).toEqual(expected);
+  });
+
+  it('問題の位置を0始まりの行で返す', () => {
+    const [problem] = checkSkill(skill('## A\n\n- [x](#none)\n'));
+    expect(problem!.range).toEqual({ start: { line: 7, character: 2 }, end: { line: 7, character: 12 } });
+  });
+});
+
+describe('描画', () => {
+  it('Markdown中の文字をエスケープする', () => {
+    const svg = renderSvg(skill('# `<script>`\n\n## `<img onerror="x">` & B\n[`</text>`](#end)\n'), { interactive: true });
+    expect(svg).not.toMatch(/<script|<img|<\/text><\/tspan>/);
+    expect(svg).toContain('aria-label="&lt;img onerror=&quot;x&quot;&gt; &amp; B"');
+  });
+
+  it('書き出し用の図には操作用の属性を含めず、毎回同じ内容になる', () => {
+    const svg = renderSvg(parseSkill(example));
+    expect(svg).not.toMatch(/data-line|data-add|tabindex|role="button"/);
+    expect(renderSvg(parseSkill(example))).toBe(svg);
+  });
+
+  it('カードとラベルが互いに重ならず、図の範囲に収まる', () => {
+    const { width, height, steps, terminals, edges: paths } = layoutSkill(parseSkill(example));
+    const boxes = [...steps, ...terminals, ...paths.flatMap((path) => (path.label ? [path.label] : []))];
+    boxes.forEach((a, index) => {
+      expect(a.x >= 0 && a.y >= 0 && a.x + a.width <= width && a.y + a.height <= height).toBe(true);
+      for (const b of boxes.slice(index + 1)) {
+        const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+        expect(apart).toBe(true);
+      }
+    });
+  });
+
+  it('自分自身へ戻る線は、カードの右辺から出て右辺へ戻る', () => {
+    const { steps, edges: paths } = layoutSkill(skill('## A\n[もう一度](#a)\n[終了](#end)\n'));
+    const card = steps[0]!;
+    const { points, label, back } = paths[1]!;
+    expect(back).toBe(true);
+    expect(points.at(0)!.x).toBeCloseTo(card.x + card.width);
+    expect(points.at(-1)!.x).toBeCloseTo(card.x + card.width);
+    expect(label!.x).toBeGreaterThanOrEqual(card.x + card.width);
+  });
+
+  it.each(['', '# 見出しだけ', '## A\n[自分へ](#a)\n[終了](#end)', '## A\n[x](#none)'])('書きかけでも描画できる：%j', (source) => {
+    const svg = renderSvg(parseSkill(source));
+    expect(svg).toMatch(/^<svg [\s\S]*<\/svg>$/);
+    expect(svg).not.toMatch(/NaN|Infinity|undefined/);
+  });
+});
+
+describe('折り返し', () => {
+  it('幅に収め、あふれた分は省略する', () => {
+    const lines = wrap('申請書の内容を確認してから台帳に登録する', 72, 12, 2);
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toMatch(/…$/);
+    for (const line of lines) expect(measure(line, 12)).toBeLessThanOrEqual(72);
+  });
+
+  it('英単語の途中や句読点の前では折り返さない', () => {
+    expect(wrap('hello world', 40, 12, 3)).toEqual(['hello', 'world']);
+    expect(wrap('確認する。次へ', 48, 12, 3)).toEqual(['確認する。', '次へ']);
+  });
+});
