@@ -15,6 +15,7 @@ import {
   removeConnector,
   removeStep,
   renameStep,
+  setAsks,
   setField,
   setFrontmatter,
   setSection,
@@ -449,6 +450,56 @@ it('フォームの値を取り出す', () => {
 
   const inline = readForm('## A\n\n[済んだら](#b)進む。\n\n## B\n').steps[0]!;
   expect(inline).toMatchObject({ connectors: [], inlineConnectors: [{ label: '済んだら', to: 'b' }] });
+});
+
+describe('ユーザーに確認すること', () => {
+  const set = (source: string, value: string) => apply(source, setAsks(source, 'a', value));
+  const source = '## A\n\n説明\n\nNext:\n\n- [B](#b)\n\n## B\n';
+  const asked = '## A\n\n説明\n\nAsk the user:\n\n- 金額\n- 登録してよいか\n\nNext:\n\n- [B](#b)\n\n## B\n';
+
+  it('内容と進み先の間に書き、空にすると元に戻る', () => {
+    expect(set(source, '金額\n\n- 登録してよいか\n')).toBe(asked);
+    expect(readForm(asked).steps[0]).toMatchObject({ content: '説明', asks: '金額\n登録してよいか', inlineAsks: [], connectors: [{ label: '', to: 'b' }] });
+    expect(set(asked, '1. `金額`')).toBe(asked.replace('- 金額\n- 登録してよいか', '- `金額`'));
+    expect(set(asked, ' \n')).toBe(source);
+    expect(set(source, '')).toBe(source);
+  });
+
+  it.each([
+    ['本文も進み先もない', '## A\n', '## A\n\nAsk the user:\n\n- x\n'],
+    ['見出しの直後に次の見出しがある', '## A\n## B\n', '## A\n\nAsk the user:\n\n- x\n\n## B\n'],
+    ['「Next:」のない進み先', '## A\n\n- [B](#b)\n\n## B\n', '## A\n\nAsk the user:\n\n- x\n\nNext:\n\n- [B](#b)\n\n## B\n'],
+    ['箇条書きに続く進み先', '## A\n\n- 項目\n- [B](#b)\n\n## B\n', '## A\n\n- 項目\n\nAsk the user:\n\n- x\n\nNext:\n\n- [B](#b)\n\n## B\n'],
+    ['CRLF', '## A\r\n\r\n本文\r\n', '## A\r\n\r\n本文\r\n\r\nAsk the user:\r\n\r\n- x\r\n'],
+  ])('加える：%s', (_, before, after) => {
+    expect(set(before, 'x')).toBe(after);
+  });
+
+  it('内容、進み先、資料を変えても残る', () => {
+    const asks = (text: string) => readForm(text).steps[0]!.asks;
+    for (const content of ['', '- 項目', '文章\n\n### 詳細']) {
+      const edited = apply(asked, setStepContent(asked, 'a', content));
+      expect(readForm(edited).steps[0]).toMatchObject({ content, asks: '金額\n登録してよいか', connectors: [{ to: 'b' }] });
+    }
+    const removed = apply(asked, removeConnector(asked, { from: 'a', index: 0 }));
+    expect(removed).toBe('## A\n\n説明\n\nAsk the user:\n\n- 金額\n- 登録してよいか\n\n## B\n');
+    expect(apply(removed, addConnector(removed, { from: 'a', to: 'b' }))).toBe(asked);
+    const referred = apply(asked, addReference(asked, { step: 'a', path: 'docs/a.md' }));
+    expect(referred).toContain('説明\n\nRead: [docs/a.md](docs/a.md)\n\nAsk the user:');
+    expect(asks(referred)).toBe('金額\n登録してよいか');
+  });
+
+  it('1行で書けないものや途中に書いたものは、内容として扱う', () => {
+    const middle = readForm('## A\n\nAsk the user:\n\n- 途中\n\n続き\n\nAsk the user:\n\n- 末尾\n').steps[0]!;
+    expect(middle).toMatchObject({ content: 'Ask the user:\n\n- 途中\n\n続き', asks: '末尾', inlineAsks: ['途中'] });
+    const nested = readForm('## A\n\nAsk the user:\n\n- 親\n  - 子\n').steps[0]!;
+    expect(nested).toMatchObject({ content: 'Ask the user:\n\n- 親\n  - 子', asks: '' });
+  });
+
+  it('反映できない値を理由付きで断る', () => {
+    expect(() => setAsks('## A\n\n## B\n', 'a', '済んだ → [B](#b)')).toThrow('Next steps');
+    expect(() => setStepContent(source, 'a', 'Ask the user:\n\n- 金額')).toThrow('Ask the user');
+  });
 });
 
 describe('条件なしの進み先', () => {

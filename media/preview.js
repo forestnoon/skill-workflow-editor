@@ -17,6 +17,9 @@
 
   const PROBLEMS = { error: 'Error (line {0}): {1}', warning: 'Warning (line {0}): {1}' };
 
+  /** 分岐ややり直しのあるSkillは、順につなぐだけでは正しい流れにならないため、AIにも頼めるようにする。 */
+  const FIXES = { connectInOrder: t('Connect from top to bottom'), convert: t('Convert with AI') };
+
   const vscode = acquireVsCodeApi();
   const diagram = document.getElementById('diagram');
   const problems = document.getElementById('problems');
@@ -229,13 +232,7 @@
       button.addEventListener('click', () => reveal(item.line));
       const entry = document.createElement('li');
       entry.append(button);
-      if (item.code === 'no-connectors') {
-        entry.append(
-          fixButton(t('Connect from top to bottom'), 'connectInOrder'),
-          // 分岐ややり直しのあるSkillは、順につなぐだけでは正しい流れにならない。
-          fixButton(t('Convert with AI'), 'convert'),
-        );
-      }
+      entry.append(...item.fixes.map((fix) => fixButton(FIXES[fix], fix)));
       list.append(entry);
     }
     // 注意はカードの上にも表示しているため、ここでは件数だけを知らせる。

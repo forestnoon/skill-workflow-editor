@@ -1,4 +1,4 @@
-import { GUIDE, type GuideNode, type Guides } from './branch';
+import { GUIDE, type AskNode, type GuideNode, type Guides, type SideNode } from './branch';
 import { FILE_INDENT, FONT, LINE_HEIGHT, type Shape, type StepNode } from './card';
 import { LABELS } from './language';
 import { PANEL, layoutSkill, type Box, type EdgePath, type OpenIds, type Point } from './layout';
@@ -33,6 +33,9 @@ const PALETTES = {
     back: '#a8480a',
     link: '#1a5fb4',
     notice: '#8a5a00',
+    ask: '#f5f1fc',
+    askBorder: '#8367c7',
+    askText: '#5a3da0',
     terminal: '#3d4856',
     terminalText: '#ffffff',
   },
@@ -51,6 +54,9 @@ const PALETTES = {
     back: '#f0a35e',
     link: '#82b4f5',
     notice: '#e3bd55',
+    ask: '#322d3e',
+    askBorder: '#9d86d6',
+    askText: '#cdbdf5',
     terminal: '#c3cad4',
     terminalText: '#1e1f22',
   },
@@ -124,6 +130,7 @@ export function renderSvg(doc: SkillDocument, options: RenderOptions = {}): stri
 
   for (const node of layout.guides) parts.push(...guideCard(node, colors, interactive));
   for (const node of layout.steps) parts.push(...stepCard(node, colors, interactive));
+  for (const node of layout.asks) parts.push(askCard(node, colors, interactive));
 
   // 線が重なっても条件を読めるよう、ラベルは最後に描く。
   for (const { label, back } of layout.edges) {
@@ -164,16 +171,42 @@ function stepCard(node: StepNode, colors: Palette, interactive: boolean): string
     // 画像だけを見る人にも、書かれていることがほかにもあると分かるようにする。
     else if (!node.open) parts.push(text(['…'], center.x, center.y - (FONT.body * LINE_HEIGHT) / 2, FONT.body, colors.muted, { bold: true, center: true }));
   }
-  const attributes = interactive
-    ? ` class="step" data-id="${escape(id)}" role="button" tabindex="0" aria-label="${escape(title)}"`
-    : '';
-  return [`<g${attributes}>${parts.join('')}</g>`, ...controls];
+  return [`<g${interactive ? selectable(id, title) : ''}>${parts.join('')}</g>`, ...controls];
 }
 
-/** 次へ進む線と見間違えないよう、矢印のない細かい点線でつなぎ、角を折った紙の形にする。 */
-function guideCard(node: GuideNode, colors: Palette, interactive: boolean): string[] {
-  const { x, y, width, height, line, label, path, toggle, open } = node;
+/** 押すとフォームでそのステップを選ぶための属性。 */
+function selectable(id: string, label: string): string {
+  return ` class="step" data-id="${escape(id)}" role="button" tabindex="0" aria-label="${escape(label)}"`;
+}
+
+/** 人の判断を待つところだと見分けられるよう、角の丸い色付きのカードにし、人の印を添える。 */
+function askCard(node: AskNode, colors: Palette, interactive: boolean): string {
+  const x = node.x + GUIDE.padX;
+  const y = node.y + GUIDE.padY;
+  const parts = [
+    rect(node, 12, colors.ask, colors.askBorder),
+    `<circle cx="${num(x + 5)}" cy="${num(y + 5)}" r="3" fill="${colors.askText}"/>`,
+    `<path d="M${num(x - 0.5)} ${num(y + 15)}a5.5 5.5 0 0 1 11 0z" fill="${colors.askText}"/>`,
+    text([LABELS.ask], x + 17, y, FONT.body, colors.askText, { bold: true }),
+  ];
+  for (const shape of node.shapes) {
+    const placed = { ...shape, x: node.x + shape.x, y: node.y + shape.y } as Shape;
+    if (placed.kind === 'text') parts.push(richText(placed, colors, interactive));
+    else parts.push(rect(placed, 4, colors.code));
+  }
+  const { id, title } = node.step;
+  return `${sideLine(node, colors)}<g${interactive ? selectable(id, `${LABELS.ask}: ${title}`) : ''}>${parts.join('')}</g>`;
+}
+
+/** 次へ進む線と見間違えないよう、矢印のない細かい点線にする。 */
+function sideLine({ line }: SideNode, colors: Palette): string {
   const [start, corner, , end] = line as [Point, Point, Point, Point];
+  return `<path d="M${num(start.x)} ${num(start.y)}H${num(corner.x)}V${num(end.y)}H${num(end.x)}" fill="none" stroke="${colors.line}" stroke-width="1.2" stroke-dasharray="1.5 3.5" stroke-linecap="round"/>`;
+}
+
+/** 角を折った紙の形にする。 */
+function guideCard(node: GuideNode, colors: Palette, interactive: boolean): string[] {
+  const { x, y, width, height, label, path, toggle, open } = node;
   const { fold, padX, padY, indent } = GUIDE;
   const right = x + width;
   const border = node.missing ? colors.notice : colors.detailBorder;
@@ -184,7 +217,7 @@ function guideCard(node: GuideNode, colors: Palette, interactive: boolean): stri
       : content;
 
   const parts = [
-    `<path d="M${num(start.x)} ${num(start.y)}H${num(corner.x)}V${num(end.y)}H${num(end.x)}" fill="none" stroke="${colors.line}" stroke-width="1.2" stroke-dasharray="1.5 3.5" stroke-linecap="round"/>`,
+    sideLine(node, colors),
     `<path d="M${num(x)} ${num(y)}H${num(right - fold)}L${num(right)} ${num(y + fold)}V${num(y + height)}H${num(x)}z" fill="${colors.detail}" stroke="${border}" stroke-linejoin="round"/>`,
     `<path d="M${num(right - fold)} ${num(y)}v${fold}h${fold}" fill="none" stroke="${border}" stroke-linejoin="round"/>`,
     link(

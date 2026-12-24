@@ -12,6 +12,7 @@ export {
   removeConnector,
   removeStep,
   renameStep,
+  setAsks,
   setField,
   setFrontmatter,
   setSection,

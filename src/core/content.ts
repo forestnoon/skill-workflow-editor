@@ -3,7 +3,7 @@ import { toString } from 'mdast-util-to-string';
 import type { Block, Detail, Run, StepContent } from './model';
 import { isGuide } from './guide';
 import { conditionBefore, filePathOf, type Section } from './parse';
-import { regionOf } from './region';
+import { asksOf, regionOf } from './region';
 
 /** 書かれた改行と区別するための、行を分ける指定の印。 */
 const HARD_BREAK = '\u2028';
@@ -12,12 +12,14 @@ type Style = Omit<Run, 'text'>;
 
 /**
  * カードに表示する、ステップの中身。
- * 図の線になる進み先と、カードの下や横に並べる資料だけの行は、重ねて表示しないように除く。
+ * 図の線になる進み先、横のカードに並べる確認すること、カードの下や横に並べる資料だけの行は、重ねて表示しないように除く。
  */
 export function stepContent(source: string, section: Section, definitions: Map<string, string>): StepContent {
   const end = regionOf(source, section).content?.end ?? 0;
+  const { lists } = asksOf(source, section);
+  const asked = new Set<RootContent>(lists.flatMap(({ lead, list }) => [lead, list]));
   const nodes = section.body
-    .filter((node) => startOf(node) < end)
+    .filter((node) => startOf(node) < end && !asked.has(node))
     .map((node) => (node.type === 'list' ? { ...node, children: node.children.filter((item) => startOf(item) < end && !isBranch(item, definitions)) } : node))
     .filter((node) => node.type !== 'paragraph' || isProse(node));
 
@@ -33,6 +35,7 @@ export function stepContent(source: string, section: Section, definitions: Map<s
     summary: summarize(content, definitions),
     content: blocks(content),
     details: details.map(({ heading, nodes: children }): Detail => ({ title: toRuns(heading, definitions), blocks: blocks(children) })),
+    asks: blocks(lists.map(({ list, items }) => ({ ...list, children: items }))),
   };
 }
 

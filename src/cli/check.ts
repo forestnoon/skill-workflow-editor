@@ -32,6 +32,9 @@ function main(): number {
   console.log(`Flow (steps: ${doc.steps.length})`);
   doc.steps.forEach((step, index) => {
     console.log(`${index + 1}. ${step.title}`);
+    for (const block of step.asks) {
+      if (block.kind === 'text') console.log(`   ${LABELS.ask}: ${block.runs.map(({ text }) => text).join('')}`);
+    }
     for (const edge of doc.edges.filter(({ from }) => from === step.id)) {
       console.log(`   ${edge.label ? `${edge.label} ` : ''}→ ${titles.get(edge.to)}`);
     }

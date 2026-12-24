@@ -57,6 +57,8 @@ export interface StepContent {
   /** 最初のH3より前の内容。 */
   content: Block[];
   details: Detail[];
+  /** 「Ask the user:」の下に並ぶ、先へ進む前にユーザーに確認すること。 */
+  asks: Block[];
 }
 
 export interface Step extends StepContent {
@@ -64,6 +66,8 @@ export interface Step extends StepContent {
   id: string;
   title: string;
   references: FileReference[];
+  /** 確認することが箇条書きになっていない、「Ask the user:」の行。 */
+  emptyAsks: Range[];
   /** 見出しの範囲。 */
   range: Range;
 }
@@ -114,6 +118,8 @@ export interface SkillDocument {
   reserved: ReservedSection[];
   edges: Edge[];
   brokenLinks: BrokenLink[];
+  /** H2の下ではない場所に、文章があるか。 */
+  looseText: boolean;
   lineCount: number;
 }
 

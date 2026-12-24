@@ -350,6 +350,7 @@
         read: () => currentStep().content,
         edit: (value) => ({ field: 'stepContent', id: stepId(), value }),
       }),
+      buildAsks(),
       h('fieldset', {}, [
         h('legend', {}, [t('References')]),
         references,
@@ -358,6 +359,26 @@
       buildConnectors(),
       h('div', { className: 'footer' }, [remove]),
     ];
+  }
+
+  /** ユーザーに確認すること。1行に1つずつ書く。 */
+  function buildAsks() {
+    const element = field({
+      label: t('Ask the user'),
+      hint: t('What to confirm with the user before going on, such as an unclear amount or an approval. One per line.'),
+      multiline: true,
+      compact: true,
+      read: () => currentStep().asks,
+      edit: (value) => ({ field: 'asks', id: stepId(), value }),
+    });
+    const inline = h('p', { className: 'hint' });
+    syncers.push(() => {
+      const { inlineAsks } = currentStep();
+      inline.hidden = !inlineAsks.length;
+      inline.textContent = t('Also written in the content: {0} (edit it under "Content")', inlineAsks.join(' / '));
+    });
+    element.append(inline);
+    return element;
   }
 
   function buildConnectors() {
@@ -471,7 +492,7 @@
   let fieldCount = 0;
 
   /**
-   * 1つの入力欄。1行の欄とcompactの欄は確定したとき、multilineの欄は入力が止まるたびに反映する。
+   * 1つの入力欄。multilineの欄は入力が止まるたびに、ほかの欄は確定したときに反映する。compactの欄は、中身に合わせて低くする。
    * 反映できない値は、欄に残したまま理由を表示する。
    */
   function field({ label, hint, multiline = false, compact = false, read, edit, register = (sync) => syncers.push(sync) }) {

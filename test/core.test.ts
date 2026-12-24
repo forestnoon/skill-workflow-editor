@@ -40,6 +40,7 @@ describe('仕様書の例', () => {
     ]);
     expect(doc.reserved.map((section) => section.name)).toEqual(['overview', 'notes', 'examples', 'references']);
     expect(doc.steps[1]!.references.map((reference) => reference.path)).toEqual(['references/policy.md']);
+    expect(doc.steps.filter((step) => step.asks.length).map((step) => step.title)).toEqual(['台帳に登録する']);
     expect(checkSkill(doc)).toEqual([]);
   });
 
@@ -188,14 +189,27 @@ describe('チェック', () => {
     ['予約見出しの重複', `${FRONTMATTER}## A\n[x](#end)\n\n## Notes\n\n## notes\n`, ['duplicate-reserved']],
     ['たどり着けない', `${FRONTMATTER}## A\n[x](#end)\n\n## B\n`, ['unreachable-step']],
     ['進み先が1つもない', `${FRONTMATTER}## A\n\n## B\n\n## C\n`, ['no-connectors']],
+    ['1つのステップに、番号付きの手順がまとまっている', `${FRONTMATTER}## A\n\n1. x\n2. y\n`, ['no-connectors']],
+    ['1つのステップに、H3が並んでいる', `${FRONTMATTER}## A\n\n### x\n\n### y\n`, ['no-connectors']],
     ['1つだけのステップの進み先がない', `${FRONTMATTER}## A\n`, ['undecided-step']],
     ['途中で途切れている', `${FRONTMATTER}## A\n[B](#b)\n\n## B\n`, ['undecided-step']],
     ['条件のない分岐', `${FRONTMATTER}## A\n[A](#a) [End](#end)\n`, ['missing-condition']],
     ['終わらない', `${FRONTMATTER}## A\n[B](#b)\n\n## B\n[x](#a)\n`, ['no-path-to-end', 'no-path-to-end']],
+    ['確認することが箇条書きになっていない', `${FRONTMATTER}## A\n\nAsk the user: 金額\n\n[x](#end)\n`, ['empty-ask']],
+    ['確認することが書かれていない', `${FRONTMATTER}## A\n\nAsk the user:\n\n[x](#end)\n`, ['empty-ask']],
+    ['進み先だけが並んでいる', `${FRONTMATTER}## A\n\nAsk the user:\n\n- [x](#end)\n`, ['empty-ask']],
     ['499行', `${FRONTMATTER}## A\n[x](#end)\n${'x\n'.repeat(492)}`, []],
     ['500行', `${FRONTMATTER}## A\n[x](#end)\n${'x\n'.repeat(493)}`, ['too-long']],
   ])('%s', (_, source, expected) => {
     expect(codes(source)).toEqual(expected);
+  });
+
+  it.each([
+    ['作ったばかり', '# T\n', false],
+    ['予約見出しだけ', '# T\n\n## Overview\n\n前提\n', false],
+    ['H2を使わずに書かれている', '# T\n\n### x\n\n1. y\n', true],
+  ])('H2の外に文章があるか：%s', (_, body, expected) => {
+    expect(skill(body).looseText).toBe(expected);
   });
 
   it('問題の位置を0始まりの行で返す', () => {
@@ -425,7 +439,7 @@ describe('参照しているMarkdownの資料', () => {
   });
 
   it('資料、条件、ステップ、線が互いに重ならない', () => {
-    const many = (name: string) => `Read:\n\n- ${name}の条件 → [x](docs/py.md)\n- とても長い条件を書いた場合でも読めるようにする必要がある → [y](docs/ts.md)\n`;
+    const many = (name: string) => `Ask the user:\n\n- ${name}を進める前に、この内容で進めてよいか確認する。長い文でも、カードの中で折り返す。\n- 金額\n\nRead:\n\n- ${name}の条件 → [x](docs/py.md)\n- とても長い条件を書いた場合でも読めるようにする必要がある → [y](docs/ts.md)\n`;
     const step = (name: string, next: string) => `## ${name}\n\n${many(name)}\nNext:\n\n${next}\n`;
     const bodies = [
       body,
@@ -434,7 +448,8 @@ describe('参照しているMarkdownの資料', () => {
     ];
     for (const text of bodies) {
       for (const open of [new Set<string>(), 'all'] as const) {
-        const { width, height, steps, terminals, edges: paths, guides: nodes } = layoutSkill(skill(text), open, guides);
+        const { width, height, steps, terminals, edges: paths, guides: files, asks } = layoutSkill(skill(text), open, guides);
+        const nodes = [...files, ...asks];
         const labels = [...paths, ...nodes].flatMap(({ label }) => (label ? [label] : []));
         const boxes = [...steps, ...terminals, ...nodes, ...labels];
         boxes.forEach((a, index) => {
@@ -482,6 +497,36 @@ describe('参照しているMarkdownの資料', () => {
     expect(svg.match(/data-repeated/g)).toHaveLength(1);
     expect(svg).toContain('data-file="docs/py.md" data-line="8"');
     expect(svg.match(/節12</g)).toHaveLength(1);
+  });
+});
+
+describe('ユーザーに確認すること', () => {
+  const body = '## A\n\n登録する。\n\nAsk the user:\n\n- `x`が<不明>なとき、正しい値\n- 登録してよいか\n\nNext:\n\n- [End](#end)\n';
+
+  it('ステップの横のカードに並べ、ステップのカードには重ねて出さない', () => {
+    const doc = skill(body);
+    expect(doc.steps[0]!.content).toHaveLength(1);
+    expect(doc.steps[0]!.asks).toHaveLength(2);
+    const { asks, steps } = layoutSkill(doc);
+    expect(asks).toHaveLength(1);
+    expect(asks[0]!.x).toBeGreaterThan(steps[0]!.x + steps[0]!.width);
+    const svg = renderSvg(doc);
+    expect(svg.match(/登録してよいか/g)).toHaveLength(1);
+    expect(svg).toContain('>Ask the user<');
+    expect(svg).toContain('&lt;不明&gt;');
+    expect(renderSvg(skill('## A\n\n- [End](#end)\n'))).not.toContain('Ask the user');
+  });
+
+  it('プレビューでは、押すとそのステップを選べる', () => {
+    expect(renderSvg(skill(body), { interactive: true }).match(/class="step" data-id="a"/g)).toHaveLength(2);
+    expect(renderSvg(skill(body))).not.toContain('data-id');
+  });
+
+  it('H3の中や途中に書いても読み取り、続けて書かれた進み先は含めない', () => {
+    const doc = skill('## A\n\nask the user：\n\n1. 一つ目\n\n### 詳細\n\nAsk the user:\n\n- 二つ目\n- 済んだ → [End](#end)\n');
+    expect(doc.steps[0]!.asks.map((block) => block.kind === 'text' && block.runs.map(({ text }) => text).join(''))).toEqual(['一つ目', '二つ目']);
+    expect(doc.edges).toMatchObject([{ to: 'end', label: '済んだ' }]);
+    expect(checkSkill(doc)).toEqual([]);
   });
 });
 

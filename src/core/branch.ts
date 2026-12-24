@@ -1,4 +1,4 @@
-import { FONT, LINE_HEIGHT, type StepNode } from './card';
+import { FONT, LINE_HEIGHT, Painter, type Shape, type StepNode } from './card';
 import { isGuide } from './guide';
 import { LABELS } from './language';
 import type { Box, Point } from './layout';
@@ -24,8 +24,21 @@ const CLEARANCE = 12;
 /** 太字は、見積もりより少し幅を取る。 */
 const BOLD = 1.06;
 
-/** ステップの横に置く、資料のカード。中の位置は、カードの左上からの距離で表す。 */
-export interface GuideNode extends Box {
+/** ステップの横に置くカード。中の位置は、カードの左上からの距離で表す。 */
+export interface SideNode extends Box {
+  /** 線の上に置く、読む条件。 */
+  label?: Box & { lines: string[] };
+  line: Point[];
+}
+
+/** ユーザーに確認することを並べたカード。 */
+export interface AskNode extends SideNode {
+  step: Step;
+  shapes: Shape[];
+}
+
+/** 資料のカード。 */
+export interface GuideNode extends SideNode {
   id: string;
   path: string;
   title: string[];
@@ -41,21 +54,25 @@ export interface GuideNode extends Box {
   open: boolean;
   /** 前のステップでも出てきた資料かどうか。 */
   repeated: boolean;
-  /** 読む条件。 */
-  label?: Box & { lines: string[] };
-  line: Point[];
 }
 
-/** 1つのステップから枝分かれする、すべての資料。 */
+/** 1つのステップから枝分かれする、すべてのカード。 */
 export interface Branch {
+  ask: AskNode | undefined;
   guides: GuideNode[];
   width: number;
   height: number;
 }
 
+/** 確認することは、資料より上に置く。 */
+export function cardsOf({ ask, guides }: Pick<Branch, 'ask' | 'guides'>): SideNode[] {
+  return ask ? [ask, ...guides] : guides;
+}
+
 export function layoutBranch(step: Step, guides: Guides, isOpen: (id: string, repeated: boolean) => boolean, seen: Set<string>): Branch | undefined {
   const paths = [...new Set(step.references.map(({ path }) => path).filter(isGuide))];
-  if (!paths.length) return undefined;
+  const ask = step.asks.length ? layoutAsk(step) : undefined;
+  if (!paths.length && !ask) return undefined;
   const nodes = paths.map((path) => {
     const id = `@${step.id}/${path}`;
     const same = step.references.filter((reference) => reference.path === path);
@@ -70,12 +87,21 @@ export function layoutBranch(step: Step, guides: Guides, isOpen: (id: string, re
     }
     return node;
   });
+  const cards = cardsOf({ ask, guides: nodes });
   const labels = Math.max(0, ...nodes.map(({ label }) => label?.width ?? 0));
   return {
+    ask,
     guides: nodes,
     width: TRUNK + (labels ? labels + LABEL_GAP * 2 : STUB) + WIDTH,
-    height: nodes.reduce((sum, node) => sum + slotHeight(node), 0) + GAP * (nodes.length - 1),
+    height: cards.reduce((sum, card) => sum + slotHeight(card), 0) + GAP * (cards.length - 1),
   };
+}
+
+/** 人の判断が要るところを見落とさないよう、省かずに並べる。 */
+function layoutAsk(step: Step): AskNode {
+  const painter = new Painter(GUIDE.padX, GUIDE.padY + LINE + 4, WIDTH - GUIDE.padX * 2);
+  painter.blocks(step.asks);
+  return { x: 0, y: 0, width: WIDTH, height: painter.y + GUIDE.padY, step, shapes: painter.shapes, line: [] };
 }
 
 interface Source {
@@ -138,23 +164,24 @@ function layoutGuide({ id, path, name, guide, missing, repeated }: Source, wante
 }
 
 /** 線は題名の高さでつなぐ。条件が何行もあるときは、その中央に合わせてカードを下げる。 */
-const lineOffset = ({ label }: GuideNode) => Math.max(GUIDE.padY + LINE / 2, (label?.height ?? 0) / 2);
-const cardOffset = (node: GuideNode) => lineOffset(node) - (GUIDE.padY + LINE / 2);
-const slotHeight = (node: GuideNode) => Math.max(cardOffset(node) + node.height, lineOffset(node) + (node.label?.height ?? 0) / 2);
+const lineOffset = ({ label }: SideNode) => Math.max(GUIDE.padY + LINE / 2, (label?.height ?? 0) / 2);
+const cardOffset = (node: SideNode) => lineOffset(node) - (GUIDE.padY + LINE / 2);
+const slotHeight = (node: SideNode) => Math.max(cardOffset(node) + node.height, lineOffset(node) + (node.label?.height ?? 0) / 2);
 
-/** ステップの上端から、資料の上端までの距離。前のステップから離れないよう、ステップより上には出さない。 */
-export function branchOffset({ guides, height }: Branch, step: Box): number {
-  // 資料が1つなら、線がまっすぐになる高さに置く。
-  const offset = guides.length === 1 ? step.height / 2 - lineOffset(guides[0]!) : (step.height - height) / 2;
+/** ステップの上端から、横のカードの上端までの距離。前のステップから離れないよう、ステップより上には出さない。 */
+export function branchOffset(branch: Branch, step: Box): number {
+  const cards = cardsOf(branch);
+  // カードが1つなら、線がまっすぐになる高さに置く。
+  const offset = cards.length === 1 ? step.height / 2 - lineOffset(cards[0]!) : (step.height - branch.height) / 2;
   return Math.max(0, offset);
 }
 
 /**
- * 資料をステップの右、ふさがっていれば左に置く。どちらにも置けなければfalseを返す。
+ * 横のカードをステップの右、ふさがっていれば左に置く。どちらにも置けなければfalseを返す。
  * forceなら、右の空いているところまで離して必ず置く。
  */
 export function placeBranch(branch: Branch, step: StepNode, obstacles: Box[], force: boolean): boolean {
-  const { guides, width, height } = branch;
+  const { width, height } = branch;
   const middle = step.y + step.height / 2;
   const top = step.y + branchOffset(branch, step);
   const area = { y: top, width: width - TRUNK, height };
@@ -178,17 +205,17 @@ export function placeBranch(branch: Branch, step: StepNode, obstacles: Box[], fo
   const edge = side > 0 ? step.x + step.width : step.x;
   const trunk = side > 0 ? x : x + area.width;
   let y = top;
-  for (const guide of guides) {
-    guide.x = side > 0 ? x + area.width - WIDTH : x;
-    guide.y = y + cardOffset(guide);
-    const at = y + lineOffset(guide);
-    const end = side > 0 ? guide.x : guide.x + WIDTH;
-    guide.line = [{ x: edge, y: middle }, { x: trunk, y: middle }, { x: trunk, y: at }, { x: end, y: at }];
-    if (guide.label) {
-      guide.label.x = (trunk + end - guide.label.width) / 2;
-      guide.label.y = at - guide.label.height / 2;
+  for (const card of cardsOf(branch)) {
+    card.x = side > 0 ? x + area.width - WIDTH : x;
+    card.y = y + cardOffset(card);
+    const at = y + lineOffset(card);
+    const end = side > 0 ? card.x : card.x + WIDTH;
+    card.line = [{ x: edge, y: middle }, { x: trunk, y: middle }, { x: trunk, y: at }, { x: end, y: at }];
+    if (card.label) {
+      card.label.x = (trunk + end - card.label.width) / 2;
+      card.label.y = at - card.label.height / 2;
     }
-    y += slotHeight(guide) + GAP;
+    y += slotHeight(card) + GAP;
   }
   return true;
 }

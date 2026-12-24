@@ -87,7 +87,7 @@ export function layoutCard(step: Step, open: boolean, noticeCode: string | undef
 }
 
 /** 上から順に部品を置き、次に置く位置を進める。 */
-class Painter {
+export class Painter {
   readonly shapes: Shape[] = [];
 
   constructor(

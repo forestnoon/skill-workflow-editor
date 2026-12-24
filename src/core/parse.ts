@@ -7,7 +7,7 @@ import { frontmatter } from 'micromark-extension-frontmatter';
 import { parse as parseYaml } from 'yaml';
 import { stepContent } from './content';
 import { fieldBlock, readFields } from './fields';
-import { isLead } from './region';
+import { asksOf, isLead } from './region';
 import {
   END_ID,
   RESERVED_HEADINGS,
@@ -92,6 +92,7 @@ export function analyzeSkill(source: string): Analysis {
       title: inlineText(heading),
       ...stepContent(source, section, definitions),
       references: section.references,
+      emptyAsks: asksOf(source, section).empty.map(rangeOf),
       range: rangeOf(heading),
     });
   }
@@ -106,9 +107,15 @@ export function analyzeSkill(source: string): Analysis {
     reserved,
     edges,
     brokenLinks,
+    looseText: hasLooseText(root, sections),
     lineCount: source.replace(/\r?\n$/, '').split('\n').length,
   };
   return { doc, sections, anchors: anchorSet, root, titleNode };
+}
+
+function hasLooseText(root: Root, sections: Section[]): boolean {
+  const body = new Set(sections.flatMap((section) => section.body));
+  return root.children.some((node) => !body.has(node) && !['yaml', 'heading', 'html', 'definition', 'thematicBreak'].includes(node.type));
 }
 
 function connect(steps: Step[], stepLinks: Map<string, Link[]>, anchors: Set<string>) {

@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { checkSkill, parseSkill, renderSvg, type Problem, type Theme } from '../core';
+import { checkSkill, parseSkill, renderSvg, type Problem, type SkillDocument, type Theme } from '../core';
 import { guideUri, readGuides } from './guides';
 import { bodyAttributes, displayLanguage, html, translate } from './l10n';
 import { editorColumn, openReference } from './open';
@@ -208,7 +208,7 @@ export class SkillPreview {
       type: 'update',
       step: this.highlighted,
       svg: renderSvg(doc, { theme: currentTheme(), interactive: true, open: this.opened, guides }),
-      problems: problems.map(({ code, severity, message, range }) => ({ code, severity, message, line: range.start.line })),
+      problems: problems.map(({ code, severity, message, range }) => ({ severity, message, line: range.start.line, fixes: fixesFor(code, doc) })),
     });
   }
 
@@ -220,6 +220,12 @@ export class SkillPreview {
     });
     editor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
   }
+}
+
+/** 問題の横に置く、直すためのボタン。書き始めたばかりで、書き直す文章がないときは置かない。 */
+function fixesFor(code: string, { looseText }: SkillDocument): ('connectInOrder' | 'convert')[] {
+  if (code === 'no-connectors') return ['connectInOrder', 'convert'];
+  return code === 'no-steps' && looseText ? ['convert'] : [];
 }
 
 function currentTheme(): Theme {

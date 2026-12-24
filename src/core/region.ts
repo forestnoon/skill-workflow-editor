@@ -27,11 +27,20 @@ export interface Region {
   /** 進み先のリストの前に、「Next:」の1行があるか。 */
   lead: boolean;
   connectors: Connector[];
+  /** 内容と進み先の間にあり、1行ずつ書き換えられる、ユーザーに確認すること。 */
+  asks: { listStart: number; end: number; lines: string[] } | undefined;
+}
+
+/** 「Ask the user:」の行と、その下に並ぶ項目。 */
+export interface AskList {
+  lead: RootContent;
+  list: List;
+  items: ListItem[];
 }
 
 /**
  * 本文の最後のリストのうち、「条件 → [行き先](#…)」かページ内リンクだけの項目が、
- * 末尾に続いている部分を「進み先」とみなす。
+ * 末尾に続いている部分を「進み先」とみなす。その直前の「Ask the user:」のリストも、内容とは分ける。
  */
 export function regionOf(source: string, { heading, body }: Section): Region {
   const last = body.at(-1);
@@ -46,7 +55,10 @@ export function regionOf(source: string, { heading, body }: Section): Region {
   const plain = items[items.length - connectors.length - 1];
   const previous = body.at(-2);
   const lead = Boolean(connectors.length && !plain && previous && isLead(previous));
-  const lastContent = connectors.length ? (plain ?? body.at(lead ? -3 : -2)) : last;
+  const mixed = connectors.length ? plain : undefined;
+  const rest = connectors.length && !mixed ? body.slice(0, lead ? -2 : -1) : body;
+  const asks = mixed ? undefined : editableAsks(source, rest);
+  const lastContent = mixed ?? rest.at(asks ? -3 : -1);
   return {
     headingEnd: heading.position!.end.offset!,
     content: lastContent && {
@@ -55,7 +67,40 @@ export function regionOf(source: string, { heading, body }: Section): Region {
     },
     lead,
     connectors,
+    asks,
   };
+}
+
+/** 末尾にある「Ask the user:」のリスト。1行で書けない項目があれば、書き換えると失われるため、内容として扱う。 */
+function editableAsks(source: string, body: RootContent[]): Region['asks'] {
+  const [lead, list] = body.slice(-2);
+  if (!lead || !list || !isAskLead(lead) || !isBulletList(list)) return undefined;
+  const lines: string[] = [];
+  for (const { children } of list.children) {
+    const [paragraph, ...others] = children;
+    if (!paragraph) continue;
+    const line = source.slice(paragraph.position!.start.offset, paragraph.position!.end.offset);
+    if (paragraph.type !== 'paragraph' || others.length || line.includes('\n')) return undefined;
+    lines.push(line);
+  }
+  return { listStart: lineStart(source, list.position!.start.offset!), end: list.position!.end.offset!, lines };
+}
+
+/** ステップの中のすべての「Ask the user:」。確認することが並んでいない行は、emptyに分ける。 */
+export function asksOf(source: string, section: Section): { lists: AskList[]; empty: RootContent[] } {
+  const { body } = section;
+  const until = regionOf(source, section).connectors[0]?.item.position!.start.offset ?? Infinity;
+  const lists: AskList[] = [];
+  const empty: RootContent[] = [];
+  body.forEach((lead, index) => {
+    if (lead.type !== 'paragraph' || !/^ask the user[：:]/i.test(toString(lead).trim())) return;
+    const list = body[index + 1];
+    // 進み先のリストまで続けて書かれていても、進み先は確認することに含めない。
+    const items = isAskLead(lead) && list?.type === 'list' ? list.children.filter((item) => item.children.length && item.position!.start.offset! < until) : [];
+    if (items.length) lists.push({ lead, list: list as List, items });
+    else empty.push(lead);
+  });
+  return { lists, empty };
 }
 
 /** フォームに表示する内容。改行はLFに揃える。 */
@@ -86,6 +131,10 @@ export function lineStart(source: string, offset: number): number {
 
 export function isLead(node: RootContent): boolean {
   return node.type === 'paragraph' && /^next(?: steps?)?[：:]$/i.test(toString(node).trim());
+}
+
+function isAskLead(node: RootContent): boolean {
+  return node.type === 'paragraph' && /^ask the user[：:]$/i.test(toString(node).trim());
 }
 
 /** 条件の中にリンクや改行があるものは、フォームで書き換えると失われるため、進み先ではなく内容として扱う。 */

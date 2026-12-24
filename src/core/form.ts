@@ -1,7 +1,7 @@
 import { RESERVED_HEADINGS, type FileReference, type ReservedName } from './model';
 import type { Field } from './fields';
 import { analyzeSkill, conditionOf, decode, inlineText, type Section } from './parse';
-import { contentOf, normalize, regionOf, wholeContentOf } from './region';
+import { asksOf, contentOf, normalize, regionOf, wholeContentOf } from './region';
 
 export interface ConnectorForm {
   /** 条件なしの場合は空文字。 */
@@ -23,6 +23,10 @@ export interface StepForm {
   title: string;
   content: string;
   details: DetailForm[];
+  /** 末尾にあり、フォームで編集できる、ユーザーに確認すること。1行に1つ。 */
+  asks: string;
+  /** 内容の途中に書かれた、ユーザーに確認すること。 */
+  inlineAsks: string[];
   /** 末尾のリストにあり、フォームで編集できる進み先。 */
   connectors: ConnectorForm[];
   /** 内容の文章に書かれた進み先。 */
@@ -61,7 +65,8 @@ export function readForm(source: string): SkillForm {
     }),
     steps: doc.steps.map((step) => {
       const section = sections.find((candidate) => candidate.stepId === step.id)!;
-      const connectors = regionOf(source, section).connectors.map((connector) => {
+      const { asks, connectors: written } = regionOf(source, section);
+      const connectors = written.map((connector) => {
         const to = decode(connector.link.url.slice(1));
         return { label: conditionOf(connector, to, titles.get(to)), to };
       });
@@ -73,6 +78,10 @@ export function readForm(source: string): SkillForm {
         title: step.title,
         content: contentOf(source, section),
         details: detailsOf(source, section),
+        asks: asks?.lines.join('\n') ?? '',
+        inlineAsks: asksOf(source, section)
+          .lists.filter(({ list }) => list.position!.end.offset !== asks?.end)
+          .flatMap(({ items }) => items.map(inlineText)),
         connectors,
         inlineConnectors,
         references: step.references.map(({ label, path }) => ({ label, path })),

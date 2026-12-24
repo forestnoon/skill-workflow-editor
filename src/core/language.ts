@@ -18,6 +18,8 @@ export interface Labels {
   /** 前にも出てきたため、中身を省いた資料に添える。 */
   repeated: string;
   missingFile: string;
+  /** ユーザーに確認することを並べたカードの見出し。 */
+  ask: string;
   diagramOf(name: string): string;
   openFile(path: string): string;
   toggle(name: string, open: boolean): string;
@@ -39,6 +41,7 @@ export const LABELS: Labels = {
     'undecided-step': 'Next step not decided',
     'missing-condition': 'Missing condition',
     'file-as-next': 'A file is not a next step',
+    'empty-ask': 'List what to ask the user',
   },
   start: 'Start',
   end: 'End',
@@ -48,6 +51,7 @@ export const LABELS: Labels = {
   sections: (count) => (count === 1 ? '1 section' : `${count} sections`),
   repeated: 'Shown earlier',
   missingFile: 'File not found',
+  ask: 'Ask the user',
   diagramOf: (name) => `Workflow diagram of ${name}`,
   openFile: (path) => `Open ${path}`,
   toggle: (name, open) => `${open ? 'Hide' : 'Show'} details of "${name}"`,
@@ -59,6 +63,8 @@ export const WORDING = {
   end: 'End',
   /** 進み先のリストの前に置く1行。次にどこへ進むかを見つけやすくし、内容の箇条書きとも区切る。 */
   lead: 'Next:',
+  /** ユーザーに確認することのリストの前に置く1行。 */
+  ask: 'Ask the user:',
   /** 資料へのリンクの前に置く言葉。 */
   read: 'Read: ',
   run: 'Run: ',

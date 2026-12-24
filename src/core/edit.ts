@@ -262,11 +262,11 @@ export function renameStep(source: string, id: string, value: string): TextEdit 
 export function setStepContent(source: string, id: string, value: string): TextEdit {
   const content = normalize(value);
   const before = analyzeSkill(source);
-  const { headingEnd, content: range, connectors, lead } = regionOf(source, findStep(before, id));
+  const { headingEnd, content: range, connectors, lead, asks } = regionOf(source, findStep(before, id));
   const newline = eol(source);
   const last = analyzeSkill(`## x\n\n${content}\n`).sections[0]?.body.at(-1);
   // 進み先のリストは直前の箇条書きとつながってしまうため、間に1行を置く。
-  const separate = connectors.length && last && isBulletList(last) && !lead;
+  const separate = connectors.length && last && isBulletList(last) && !lead && !asks;
   const text = content.replace(/\n/g, newline) + (separate ? newline.repeat(2) + leadOf(before) : '');
 
   return attempt(
@@ -283,8 +283,37 @@ export function setStepContent(source: string, id: string, value: string): TextE
       after.sections.length === before.sections.length &&
       sameFlow(before.doc, after.doc, id) &&
       contentOf(result, findStep(after, id)) === content &&
+      same(askLines(result, after, id), asks?.lines ?? []) &&
       same(connectorKeys(result, after, id), connectorKeys(source, before, id)),
     reasonFor(content),
+  );
+}
+
+/** ユーザーに確認することを、1行に1つずつ書いた値で置き換える。空にすると、「Ask the user:」の行ごと取り除く。 */
+export function setAsks(source: string, id: string, value: string): TextEdit {
+  const lines = value.split('\n').map((line) => line.trim().replace(/^(?:[-*+]|\d+[.)])(?:\s+|$)/, '')).filter(Boolean);
+  const before = analyzeSkill(source);
+  const section = findStep(before, id);
+  const { headingEnd, content, connectors, lead, asks } = regionOf(source, section);
+  const newline = eol(source);
+  const list = lines.map((line) => `- ${line}`).join(newline);
+  const contentEnd = content?.end ?? headingEnd;
+  // 進み先のリストとつながってしまわないよう、間に1行を置く。
+  const separator = connectors.length && !lead ? newline.repeat(2) + leadOf(before) : '';
+
+  return attempt(
+    source,
+    () => {
+      if (asks) return lines.length ? source.slice(0, asks.listStart) + list + source.slice(asks.end) : source.slice(0, contentEnd) + source.slice(asks.end);
+      return lines.length ? insertBlock(source, contentEnd, WORDING.ask + newline.repeat(2) + list + separator) : source;
+    },
+    (after, result) =>
+      after.sections.length === before.sections.length &&
+      sameFlow(before.doc, after.doc, id) &&
+      contentOf(result, findStep(after, id)) === contentOf(source, section) &&
+      same(askLines(result, after, id), lines) &&
+      same(connectorKeys(result, after, id), connectorKeys(source, before, id)),
+    reasonFor(list),
   );
 }
 
@@ -403,7 +432,7 @@ export function removeConnector(source: string, options: { from: string; index: 
   const { from, index } = options;
   const before = analyzeSkill(source);
   const { item } = findConnector(source, before, from, index);
-  const { connectors, content, headingEnd } = regionOf(source, findStep(before, from));
+  const { connectors, content, asks, headingEnd } = regionOf(source, findStep(before, from));
   const next = connectors[index + 1]?.item;
 
   return attempt(
@@ -412,7 +441,7 @@ export function removeConnector(source: string, options: { from: string; index: 
       index === 0 && next
         ? source.slice(0, lineStart(source, item.position!.start.offset!)) +
           source.slice(lineStart(source, next.position!.start.offset!))
-        : source.slice(0, connectors[index - 1]?.item.position!.end.offset ?? content?.end ?? headingEnd) +
+        : source.slice(0, connectors[index - 1]?.item.position!.end.offset ?? asks?.end ?? content?.end ?? headingEnd) +
           source.slice(item.position!.end.offset),
     (after, result) =>
       sameFlow(before.doc, after.doc, from) &&
@@ -505,9 +534,9 @@ function reasonFor(content: string): string {
   const { titleNode, sections } = analyzeSkill(content);
   if (titleNode || sections.length) return 'Headings with "#" and "##" cannot be used in the content. Use "###" or deeper.';
   const probe = `## x\n\n${content}\n`;
-  if (regionOf(probe, analyzeSkill(probe).sections[0]!).connectors.length) {
-    return 'Add "condition → [step](#…)" items under "Next steps" instead.';
-  }
+  const { connectors, asks } = regionOf(probe, analyzeSkill(probe).sections[0]!);
+  if (connectors.length) return 'Add "condition → [step](#…)" items under "Next steps" instead.';
+  if (asks) return 'Write what to ask under "Ask the user" instead.';
   return BROKEN_STRUCTURE;
 }
 
@@ -544,6 +573,10 @@ function connectorKeys(source: string, analysis: Analysis, id: string): string[]
     const to = decode(connector.link.url.slice(1));
     return connectorKey(conditionOf(connector, to, titleOf(analysis, to)), to);
   });
+}
+
+function askLines(source: string, analysis: Analysis, id: string): string[] {
+  return regionOf(source, findStep(analysis, id)).asks?.lines ?? [];
 }
 
 function connectorKey(label: string, to: string): string {

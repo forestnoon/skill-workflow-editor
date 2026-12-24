@@ -34,6 +34,10 @@ Record the claim in the ledger.
 
 Read: [references/ledger.md](references/ledger.md)
 
+Ask the user:
+
+- Before recording, whether the claim may be recorded as it is
+
 Next:
 
 - [End](#end)
@@ -72,13 +76,22 @@ Next:
 ## Next steps
 
 - At the end of a step, write a line that says `Next:`, and below it a bulleted list of `- condition → [Name of the target](#anchor)`. Do not leave this line out, even if there is only one target.
-- Write `Next:`, `Read:`, `Run:`, and `[End](#end)` in English, whatever language the skill is written in.
+- Write `Next:`, `Ask the user:`, `Read:`, `Run:`, and `[End](#end)` in English, whatever language the skill is written in.
+- Write nothing between the arrow and the link. If there is something to do before moving on, such as "reflect the feedback", write it in the text of the step.
 - With one target, you can omit the condition. With two or more, write a condition for every one.
 - Write the end as `[End](#end)`.
 - Writing steps in order does not connect them. Always write a link.
 - A link to a step draws a line in the diagram even if it is not a next step. If you do not want a line, write only the name without a link.
 
 Match the anchors that GitHub generates from headings: letters in lowercase, spaces as `-`, and symbols removed. For example, `Check the input (PDF)` becomes `#check-the-input-pdf`.
+
+## Asking the user
+
+- When the AI should confirm something with the user before going on, write a line that says only `Ask the user:`, and below it a bulleted list of what to confirm. Do not put it inside a list item.
+- Put it where the AI should ask. If the question comes last in the step, that is right before `Next:`. If more work follows the answer, put it before that work, for example at the end of a `###` part. Do not repeat the question elsewhere in the text.
+- Write unclear points and approvals in the same way. In each item, say when to ask and what to ask, as in `If the amount cannot be read, the correct amount`.
+- After asking, the flow comes back to the same step. If the answer changes where the flow goes, write it as a condition under `Next:`. If waiting for the answer is a step of its own in the original, keep it as a step.
+- Use it only for the user who is talking to the AI. Write approval by another person or department as a step.
 
 ## Files
 

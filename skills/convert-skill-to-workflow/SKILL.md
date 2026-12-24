@@ -23,12 +23,13 @@ Next:
 
 ## Write down the flow
 
-Before rewriting, extract these four things from the original text.
+Before rewriting, extract these five things from the original text.
 
 1. What to do (the steps), and in what order
 2. Where the flow branches, and the condition for each branch
 3. Where the flow goes back, and where it ends
-4. Information that is not part of the procedure (prerequisites, notes, examples, lists of files)
+4. Where the AI is told to ask the user something or to wait for the user's approval, and when
+5. Information that is not part of the procedure (prerequisites, notes, examples, lists of files)
 
 Make each step large enough that someone who sees the diagram can grasp the whole. Aim for about 10 cards at most.
 
@@ -58,6 +59,13 @@ Copy the original folder to another place, and rewrite the SKILL.md in the copy.
 Do not change the frontmatter. Keep the text in its original language, and carry over instructions, numbers, code, and emphasis without omitting or summarizing them.
 
 Start the body of each step with one sentence that says what to do. A closed card shows only this first paragraph and the names of the `###` headings. Do not start with the name of a phase, such as "Phase 1", or with a lead-in, such as "Check the following:". If the original has no such sentence, add a short one using the words of the original heading.
+
+If the original tells the AI to ask the user something or to wait for approval within a step, move that instruction to a list below a line that says `Ask the user:`.
+
+- Put the list where the question is asked. If more work in the same step follows the answer, that work must come after the list. Use more than one list if questions are asked at different points.
+- Write each question only once. Do not leave the same question in the text around the list.
+- Keep when to ask, how to ask, and how strongly it is required, such as "do not guess" or "always".
+- Do not add questions or approvals that are not in the original.
 
 If the original text refers to phases, as in "read in Phase 2", list below the title which steps belong to each phase.
 
@@ -96,6 +104,10 @@ These are especially easy to miss.
 
 - Is part of a list missing, as in "follow A, B, and C"?
 - Has the strength of "always" or "must not" changed?
+- Is a short phrase that says how to do something missing, such as "instead of guessing" or "reflecting the feedback"? When a sentence becomes a condition and a link, the rest of it is easily lost.
+- Does a branch go straight to `End` although the original still says what to do, such as "if the user declines, work without the template"? Make that work a step.
+- Is an instruction to tell the user something missing, such as "say that you will read it again"?
+- Does the AI still ask each question at the same point, before the same work, and only once?
 - Have you added an order or a condition that is not in the original?
 
 Next:

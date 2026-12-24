@@ -1,4 +1,4 @@
-# Skill Workflow Editor notation v0.2 (draft)
+# Skill Workflow Editor notation v0.3 (draft)
 
 [日本語](SPEC.ja.md)
 
@@ -10,7 +10,8 @@ How to write a SKILL.md file so that it can be shown as a workflow diagram.
 2. At the end of a step, write `Next:` and, below it, an in-page link to the step that comes next: `[Step name](#step-name)`. Lines you do not write are not drawn.
 3. When the flow branches, list one `condition → [Step name](#step-name)` per branch.
 4. To finish, write `[End](#end)`.
-5. Four H2 headings are not steps: `Overview`, `Notes`, `Examples`, and `References`.
+5. List what to confirm with the user before going on below a line that says `Ask the user:`.
+6. Four H2 headings are not steps: `Overview`, `Notes`, `Examples`, and `References`.
 
 It is all ordinary Markdown. There is no custom syntax. Fixed words such as `Next:` are in English, whatever language the skill is written in.
 
@@ -58,6 +59,10 @@ Next:
 ## Record the claim
 
 Record the claim in the ledger and tell the claimant that it is done.
+
+Ask the user:
+
+- Before recording, whether the claim may be recorded as it is
 
 Next:
 
@@ -161,6 +166,16 @@ These four H2 headings have a fixed role and are not steps.
 - Link targets follow the anchors GitHub generates from headings: letters become lowercase, spaces become `-`, and most symbols are removed.
 - Do not name a step `End`, because it cannot be told apart from `#end`.
 
+### Asking the user
+
+- To have the AI confirm something with the user before going on, write a line that says `Ask the user:` and list what to confirm below it. The diagram shows an "Ask the user" card beside the step.
+- Write questions about unclear points and approvals before an action in the same way.
+- In each item, say when to ask and what to ask, such as `If the amount cannot be read, the correct amount` or `Before recording, whether the claim may be recorded as it is`.
+- Put it where the AI should ask. If the question comes last in the step, that is right before `Next:`. If more work in the step follows the answer, put it before that work. It appears in the diagram either way, but in the middle of a step you edit it under "Content" in the form.
+- It does not become a card when it is nested, such as inside a list item.
+- After asking, the flow comes back to the same step. If the answer changes where the flow goes, write it as a condition under `Next:`.
+- The one to ask is the user who is talking to the AI. Write approval by another person or department as a step that requests it.
+
 ### Reference files
 
 - A link to a file in a step is shown as a file used by that step.
@@ -183,7 +198,7 @@ These four H2 headings have a fixed role and are not steps.
 | Error | A step name is duplicated, or is `End` |
 | Error | A reserved heading is duplicated |
 | Error | `name` or `description` is missing from the frontmatter |
-| Warning | No next steps are written at all, although there are two or more steps |
+| Warning | No next steps are written at all, although there are two or more steps, or one step that contains a whole procedure |
 | Warning | A step cannot be reached from the start |
 | Warning | A step never reaches the end |
 | Warning | SKILL.md has 500 lines or more |
@@ -192,10 +207,11 @@ These four H2 headings have a fixed role and are not steps.
 | Info | The next step of a step is not decided |
 | Info | There are two or more next steps, but a condition is missing |
 | Info | A file is listed as a next step |
+| Info | There is no list of what to ask below `Ask the user:` |
 
 Errors mean that the diagram cannot be drawn correctly or that the file does not work as a skill. Warnings suggest something to review. Info points out unfinished parts. Even with errors, the preview keeps showing whatever can be drawn.
 
-## Not covered in v0.2
+## Not covered in v0.3
 
 - Steps that run in parallel
 - Who performs each step (AI, a person, or a script), and marks for operations that cannot be undone

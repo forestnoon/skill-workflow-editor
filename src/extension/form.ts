@@ -12,6 +12,7 @@ import {
   removeConnector,
   removeStep,
   renameStep,
+  setAsks,
   setField,
   setFrontmatter,
   setSection,
@@ -35,7 +36,7 @@ type FormEdit =
   | { field: 'name' | 'description' | 'title'; value: string }
   | { field: 'newField' | 'field'; key: string; value: string }
   | { field: 'section'; name: ReservedName; value: string }
-  | { field: 'stepTitle' | 'stepContent'; id: string; value: string }
+  | { field: 'stepTitle' | 'stepContent' | 'asks'; id: string; value: string }
   | { field: 'newConnector'; id: string; to: string }
   | { field: 'connector'; id: string; index: number; label: string; to: string };
 
@@ -349,6 +350,8 @@ function toTextEdit(source: string, edit: FormEdit): TextEdit {
       return renameStep(source, edit.id, edit.value);
     case 'stepContent':
       return setStepContent(source, edit.id, edit.value);
+    case 'asks':
+      return setAsks(source, edit.id, edit.value);
     case 'newConnector':
       return addConnector(source, { from: edit.id, to: edit.to });
     case 'connector':

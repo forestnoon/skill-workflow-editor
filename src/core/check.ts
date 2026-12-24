@@ -1,5 +1,5 @@
 import { format, type Message } from './message';
-import { END_ID, type Edge, type Problem, type Range, type SkillDocument } from './model';
+import { END_ID, type Edge, type Problem, type Range, type SkillDocument, type Step } from './model';
 
 const MAX_LINES = 500;
 const TOP: Range = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
@@ -49,7 +49,7 @@ export function checkSkill(doc: SkillDocument): Problem[] {
     error('broken-link', ['The linked step "#{0}" does not exist.', link.target], link.range);
   }
 
-  if (doc.steps.length > 1 && !doc.edges.length && !doc.brokenLinks.length) {
+  if ((doc.steps.length > 1 || doc.steps.some(isProcedure)) && !doc.edges.length && !doc.brokenLinks.length) {
     // すべてのステップに同じ警告を並べず、1つにまとめる。
     warning('no-connectors', ['No step says what comes next.'], doc.steps[0]!.range);
   } else if (doc.steps.length && !doc.brokenLinks.length) {
@@ -79,11 +79,22 @@ export function checkSkill(doc: SkillDocument): Problem[] {
     }
   }
 
+  for (const step of doc.steps) {
+    for (const range of step.emptyAsks) {
+      info('empty-ask', ['Write what to ask as a bulleted list below a line that says only "Ask the user:".'], range, step.id);
+    }
+  }
+
   if (doc.lineCount >= MAX_LINES) {
     warning('too-long', ['The file has {0} lines. Aim for fewer than {1} by moving details to reference files.', doc.lineCount, MAX_LINES], TOP);
   }
 
   return problems.sort((a, b) => a.range.start.line - b.range.start.line);
+}
+
+/** 1つのステップの中に、いくつもの手順がまとめて書かれているか。 */
+function isProcedure({ details, content }: Step): boolean {
+  return details.length > 1 || content.some((block) => block.kind === 'text' && /^\d/.test(block.marker ?? ''));
 }
 
 function traverse(starts: string[], edges: Edge[], source: 'from' | 'to', target: 'from' | 'to'): Set<string> {

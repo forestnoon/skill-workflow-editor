@@ -1,5 +1,5 @@
 import dagre from '@dagrejs/dagre';
-import { branchOffset, layoutBranch, placeBranch, type Branch, type GuideNode, type Guides } from './branch';
+import { branchOffset, cardsOf, layoutBranch, placeBranch, type AskNode, type Branch, type GuideNode, type Guides } from './branch';
 import { FONT, LINE_HEIGHT, layoutCard, type StepNode } from './card';
 import { checkSkill } from './check';
 import { LABELS } from './language';
@@ -76,6 +76,7 @@ export interface Layout {
   steps: StepNode[];
   terminals: TerminalNode[];
   edges: EdgePath[];
+  asks: AskNode[];
   guides: GuideNode[];
   panels: Panel[];
 }
@@ -136,6 +137,7 @@ export function layoutSkill(doc: SkillDocument, opened: OpenIds = new Set(), gui
     ...panels.map((panel) => panel.y + panel.height),
     ...flow.terminals.map((node) => node.y + node.height),
     ...flow.steps.map((node) => node.y + node.height),
+    ...flow.asks.map((node) => node.y + node.height),
     ...flow.guides.map((node) => node.y + node.height),
   );
 
@@ -147,6 +149,7 @@ export function layoutSkill(doc: SkillDocument, opened: OpenIds = new Set(), gui
     steps: flow.steps,
     terminals: flow.terminals,
     edges: flow.edges,
+    asks: flow.asks,
     guides: flow.guides,
     panels,
   };
@@ -178,13 +181,14 @@ interface Flow {
   steps: StepNode[];
   terminals: TerminalNode[];
   edges: EdgePath[];
+  asks: AskNode[];
   guides: GuideNode[];
 }
 
 /** widenedは、資料を置く場所が両隣になかったため、あらかじめ幅を広げておくステップ。 */
 function layoutFlow(doc: SkillDocument, opened: OpenIds, guides: Guides, widened: ReadonlySet<string> = new Set()): Flow {
   const first = doc.steps[0];
-  if (!first) return { width: 0, height: 0, steps: [], terminals: [], edges: [], guides: [] };
+  if (!first) return { width: 0, height: 0, steps: [], terminals: [], edges: [], asks: [], guides: [] };
 
   const graph = new dagre.graphlib.Graph({ multigraph: true });
   graph.setGraph({ rankdir: 'TB', nodesep: 40, edgesep: 24, ranksep: 44 });
@@ -278,6 +282,7 @@ function layoutFlow(doc: SkillDocument, opened: OpenIds, guides: Guides, widened
     steps: [...steps.values()],
     terminals: [...terminals.values()],
     edges: paths,
+    asks: [...branches.values()].flatMap((branch) => branch.ask ?? []),
     guides: [...branches.values()].flatMap((branch) => branch.guides),
   };
 
@@ -285,6 +290,7 @@ function layoutFlow(doc: SkillDocument, opened: OpenIds, guides: Guides, widened
   const boxes: Box[] = [
     ...flow.steps,
     ...flow.terminals,
+    ...flow.asks,
     ...flow.guides,
     ...paths.flatMap((path) => (path.label ? [path.label] : [])),
     ...paths.flatMap((path) => path.points.map((point) => ({ ...point, width: 0, height: 0 }))),
@@ -374,7 +380,7 @@ function placeBranches(
   for (const [id, branch] of branches) {
     const step = steps.get(id)!;
     if (placeBranch(branch, step, obstacles.filter((box) => box !== step), widened.has(id))) {
-      obstacles.push(...branch.guides.flatMap((guide) => [guide, ...(guide.label ? [guide.label] : [])]));
+      obstacles.push(...cardsOf(branch).flatMap((card) => [card, ...(card.label ? [card.label] : [])]));
     } else {
       cramped.push(id);
     }
@@ -455,7 +461,7 @@ function translate(flow: Flow, dx: number, dy: number): void {
     ...flow.steps,
     ...flow.terminals,
     ...flow.edges.flatMap((edge) => [...edge.points, ...(edge.label ? [edge.label] : [])]),
-    ...flow.guides.flatMap((guide) => [guide, ...guide.line, ...(guide.label ? [guide.label] : [])]),
+    ...[...flow.asks, ...flow.guides].flatMap((card) => [card, ...card.line, ...(card.label ? [card.label] : [])]),
   ];
   for (const point of points) {
     point.x += dx;
