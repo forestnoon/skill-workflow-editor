@@ -1,18 +1,18 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { END_ID, checkSkill, findMissing, parseSkill, renderSvg } from '../core';
+import { END_ID, LABELS, checkSkill, findMissing, parseSkill, renderSvg } from '../core';
 
-const USAGE = `使い方: node check.cjs <SKILL.md> [--original <元のSKILL.md>] [--svg <出力先.svg>]
+const USAGE = `Usage: node check.cjs <SKILL.md> [--original <original SKILL.md>] [--svg <output.svg>]
 
-SKILL.mdの記法を検査し、流れを表示する。
-  --original  元のSKILL.mdと見比べ、消えたコード、リンク、frontmatterの値を表示する
-  --svg       ワークフロー図をSVGで書き出す
+Checks the notation of a SKILL.md file and prints its flow.
+  --original  Compare with the original SKILL.md and list the code, links, and frontmatter values that are gone
+  --svg       Write the workflow diagram as an SVG file
 
-エラーか警告があれば終了コードは1、使い方の誤りは2、それ以外は0になる。`;
+Exits with 1 if there are errors or warnings, 2 on incorrect usage, and 0 otherwise.`;
 
-const SEVERITIES = { error: 'エラー', warning: '警告', info: '注意' } as const;
-const KINDS = { frontmatter: 'frontmatter', code: 'コード', link: 'リンク' } as const;
+const SEVERITIES = { error: 'Error', warning: 'Warning', info: 'Info' } as const;
+const KINDS = { frontmatter: 'Frontmatter', code: 'Code', link: 'Link' } as const;
 
 function main(): number {
   const { values, positionals } = parseArgs({
@@ -27,9 +27,9 @@ function main(): number {
 
   const source = readFileSync(file, 'utf8');
   const doc = parseSkill(source);
-  const titles = new Map([...doc.steps.map((step) => [step.id, step.title] as const), [END_ID, '終了'] as const]);
+  const titles = new Map([...doc.steps.map((step) => [step.id, step.title] as const), [END_ID, LABELS[doc.language].end] as const]);
 
-  console.log(`流れ（${doc.steps.length}ステップ）`);
+  console.log(`Flow (steps: ${doc.steps.length})`);
   doc.steps.forEach((step, index) => {
     console.log(`${index + 1}. ${step.title}`);
     for (const edge of doc.edges.filter(({ from }) => from === step.id)) {
@@ -40,25 +40,25 @@ function main(): number {
   const problems = checkSkill(doc).map(({ severity, message, range }) => ({ severity, message, line: range.start.line }));
   const folder = basename(dirname(resolve(file)));
   if (doc.frontmatter?.name && doc.frontmatter.name !== folder) {
-    const message = `nameの「${doc.frontmatter.name}」とフォルダー名の「${folder}」が違います。読み込まないツールがあるため、揃えてください。`;
+    const message = `The name "${doc.frontmatter.name}" does not match the folder name "${folder}". Some tools will not load the skill unless they match.`;
     problems.push({ severity: 'warning', message, line: doc.frontmatter.range.start.line });
   }
   for (const { path, range } of doc.steps.flatMap((step) => step.references)) {
     if (!existsSync(resolve(dirname(file), path))) {
-      problems.push({ severity: 'warning', message: `リンク先の「${path}」がありません。`, line: range.start.line });
+      problems.push({ severity: 'warning', message: `The linked file "${path}" does not exist.`, line: range.start.line });
     }
   }
-  console.log(`\n記法の問題: ${problems.length}件`);
-  for (const { severity, message, line } of problems) console.log(`- ${SEVERITIES[severity]}（${line + 1}行目）：${message}`);
+  console.log(`\nNotation problems: ${problems.length}`);
+  for (const { severity, message, line } of problems) console.log(`- ${SEVERITIES[severity]} (line ${line + 1}): ${message}`);
 
   if (values.original) {
     const missing = findMissing(readFileSync(values.original, 'utf8'), source);
-    console.log(`\n元のSkillから消えたもの: ${missing.length}件（文章の意味は比べていない）`);
-    for (const { kind, text, line } of missing) console.log(`- ${KINDS[kind]}（元の${line + 1}行目）：${text}`);
+    console.log(`\nMissing from the original: ${missing.length} (the meaning of the text is not compared)`);
+    for (const { kind, text, line } of missing) console.log(`- ${KINDS[kind]} (line ${line + 1} of the original): ${text}`);
   }
   if (values.svg) {
     writeFileSync(values.svg, renderSvg(doc));
-    console.log(`\n図を書き出しました: ${values.svg}`);
+    console.log(`\nWrote the diagram to ${values.svg}`);
   }
   return problems.some(({ severity }) => severity !== 'info') ? 1 : 0;
 }

@@ -51,7 +51,7 @@ export function activate(context: vscode.ExtensionContext): void {
     const document = active?.document ?? vscode.window.activeTextEditor?.document;
     if (document && LANGUAGES.includes(document.languageId)) return document;
     if (form.target) return vscode.workspace.openTextDocument(form.target);
-    void vscode.window.showInformationMessage('Markdownファイルを開いてから実行してください。');
+    void vscode.window.showInformationMessage(vscode.l10n.t('Open a Markdown file first.'));
     return undefined;
   };
 

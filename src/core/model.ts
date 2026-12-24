@@ -1,4 +1,6 @@
 import type { Field } from './fields';
+import type { Language } from './language';
+import type { Message } from './message';
 
 /** 行・文字ともに0始まり。 */
 export interface Position {
@@ -73,7 +75,6 @@ export interface ReservedSection {
 
 /** 終了を表すリンク先（`#end`）であり、図の終了ノードのIDでもある。 */
 export const END_ID = 'end';
-export const END_TITLE = '終了';
 
 export interface Edge {
   from: string;
@@ -98,6 +99,8 @@ export interface Frontmatter {
 
 export interface SkillDocument {
   title: string;
+  /** 本文の言語。 */
+  language: Language;
   frontmatter?: Frontmatter;
   steps: Step[];
   reserved: ReservedSection[];
@@ -106,10 +109,11 @@ export interface SkillDocument {
   lineCount: number;
 }
 
-export interface Problem {
+export interface Problem extends Message {
   code: string;
   /** infoは、書きかけの箇所を知らせる「注意」。 */
   severity: 'error' | 'warning' | 'info';
+  /** 値を埋め込んだ、英語の文。 */
   message: string;
   range: Range;
   /** 特定のステップの問題であれば、そのID。 */

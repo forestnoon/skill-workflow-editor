@@ -152,7 +152,7 @@ it('ステップの中身を、書式を保って取り出す', () => {
   expect(plain(step!.content)).toEqual([
     '1. xと y 続き',
     '  段落',
-    '  ・ 子',
+    '  • 子',
     '2. ',
     '  [z]',
     '  引用',
@@ -248,7 +248,7 @@ describe('描画', () => {
 
   it('つながりが足りないステップを、カードの上でも知らせる', () => {
     const { steps } = layoutSkill(skill('## A\n[B](#b) [x](#end)\n\n## B\n\n## C\n[終了](#end)\n'));
-    expect(steps.map((node) => node.notice)).toEqual(['条件が書かれていません', '進み先が未定です', 'どこからもたどり着けません']);
+    expect(steps.map((node) => node.notice)).toEqual(['条件が書かれていません', '進み先が未定です', '開始地点からたどり着けません']);
   });
 
   it('閉じたカードには最初の段落とH3の名前を、開いたカードにはすべてを表示する', () => {
@@ -261,7 +261,7 @@ describe('描画', () => {
     const [closed, simple] = texts([]);
     expect(closed!.join('')).toBe([...lead, '<detail>', '準備', '<file>'].join(''));
     expect(simple).toEqual(['B', '一言']);
-    expect(texts(['a'])[0]!.join('')).toBe([...lead, '・', '補足', '<detail>', '準備', '<code>', 'run one', '  two', '<file>'].join(''));
+    expect(texts(['a'])[0]!.join('')).toBe([...lead, '•', '補足', '<detail>', '準備', '<code>', 'run one', '  two', '<file>'].join(''));
     // 隠れているものがないカードには、開閉ボタンを置かない。
     const svg = renderSvg(doc, { interactive: true, open: new Set(['a', 'b']) });
     expect(svg.match(/data-toggle="[^"]*"/g)).toEqual(['data-toggle="a"']);
@@ -288,10 +288,10 @@ describe('描画', () => {
     const files = (count: number) => Array.from({ length: count }, (_, index) => `- [f${index}](f${index}.md)`).join('\n');
     const references = (body: string, open = false) =>
       layoutSkill(skill(`## A\n\n${body}\n`), new Set(open ? ['a'] : [])).steps[0]!.shapes.flatMap((shape) =>
-        shape.kind === 'file' ? [shape.label] : shape.kind === 'text' && textOf(shape.runs).startsWith('ほか') ? [textOf(shape.runs)] : [],
+        shape.kind === 'file' ? [shape.label] : shape.kind === 'text' && textOf(shape.runs).endsWith('more') ? [textOf(shape.runs)] : [],
       );
     expect(references(files(5))).toEqual(['f0', 'f1', 'f2', 'f3', 'f4']);
-    expect(references(files(6))).toEqual(['f0', 'f1', 'f2', 'f3', 'ほか2件']);
+    expect(references(files(6))).toEqual(['f0', 'f1', 'f2', 'f3', '2 more']);
     expect(references(files(6), true)).toEqual(['f0', 'f1', 'f2', 'f3', 'f4', 'f5']);
     const path = 'references/very/long/folder/name/policy.md';
     expect(references(`[${path}](${path}) [規程](a.md) [同じ](./a.md)`)).toEqual(['…/policy.md', '規程']);
@@ -301,9 +301,9 @@ describe('描画', () => {
     const lines = (...counts: number[]) =>
       layoutSkill(
         skill(`## Notes\n\n${counts.map((count, group) => `**G${group}:**\n${'- x\n'.repeat(count)}`).join('\n')}`),
-      ).panels[0]!.lines.map((line) => (line.heading ? `[${line.text}]` : line.text));
-    expect(lines(3, 3)).toEqual(['[G0:]', '・x', '・x', '・x', '[G1:]', '・x', '・x', '・x']);
-    expect(lines(5, 2)).toEqual(['[G0:]', '・x', '・x', '・x', '・x', '・x', 'ほか2件']);
+      ).panels[0]!.lines.map((line) => (line.heading ? `[${line.text}]` : (line.bullet ? '• ' : '') + line.text));
+    expect(lines(3, 3)).toEqual(['[G0:]', '• x', '• x', '• x', '[G1:]', '• x', '• x', '• x']);
+    expect(lines(5, 2)).toEqual(['[G0:]', '• x', '• x', '• x', '• x', '• x', '2 more']);
     const doc = skill(`## Notes\n\n${'- x\n'.repeat(7)}`);
     expect(layoutSkill(doc, new Set(['#notes'])).panels[0]!.lines).toHaveLength(7);
   });
@@ -312,7 +312,7 @@ describe('描画', () => {
     const summary = (matter: string) => layoutSkill(parseSkill(`---\n${matter}\n---\n\n# T\n\n## Overview\n\n- x\n\n## A\n`));
     const description = '申請書を確認し、承認を得てから登録する。'.repeat(20);
     const { summary: box, panels, steps } = summary(`name: a\ndescription: ${description}\nmetadata:\n  author: x\n  team: y\nmodel: opus\nlicense:`);
-    expect(box!.rows.map(({ label }) => label.join(''))).toEqual(['名前', '説明', '付加情報', 'model']);
+    expect(box!.rows.map(({ label }) => label.join(''))).toEqual(['Name', 'Description', 'Metadata', 'model']);
     expect(box!.rows[1]!.value.join('')).toBe(description);
     expect(box!.rows[2]!.value).toEqual(['author: x', 'team: y']);
     for (const line of box!.rows[1]!.value) expect(box!.valueX + measure(line, 12)).toBeLessThanOrEqual(box!.x + box!.width);
@@ -320,6 +320,16 @@ describe('描画', () => {
     expect(panels[0]!.y + panels[0]!.height).toBeLessThan(steps[0]!.y);
     expect(layoutSkill(parseSkill('# T\n\n## A\n')).summary).toBeUndefined();
     expect(summary('name: [').summary).toBeUndefined();
+  });
+
+  it('図の文言は本文の言語に合わせ、指定があればそれに従う', () => {
+    const english = parseSkill('---\nname: release\ndescription: Release it\n---\n\n# Release\n\n## Build\n\nRun `npm test`.\n\nNext:\n\n- [End](#end)\n');
+    expect(renderSvg(english)).not.toMatch(/[\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Han}]/u);
+    expect(renderSvg(english)).toContain('>Start<');
+    expect(renderSvg(english, { language: 'ja' })).toContain('>開始<');
+    const japanese = skill('# 公開\n\n## 作る\n\n`npm run build -- --minify --sourcemap`を実行する。\n\n- [終了](#end)\n');
+    expect(renderSvg(japanese)).toContain('>開始<');
+    expect(renderSvg(japanese, { language: 'en' })).toContain('>End<');
   });
 
   it('自分自身へ戻る線は、カードの右辺から出て右辺へ戻る', () => {

@@ -112,7 +112,7 @@ describe('進み先の追加', () => {
   });
 
   it('重複と、存在しないステップを断る', () => {
-    expect(() => add('## A\n\n- [終了](#end)\n', 'end')).toThrow('すでに');
+    expect(() => add('## A\n\n- [終了](#end)\n', 'end')).toThrow('already');
     expect(() => add('## A\n', 'zzz')).toThrow(EditError);
   });
 });
@@ -141,12 +141,12 @@ describe('参照資料の追加', () => {
   });
 
   it('scripts/のファイルは、読む資料と区別して「実行」と書く', () => {
-    expect(apply('## A\n', addReference('## A\n', { step: 'a', path: './scripts/run.py' }))).toBe('## A\n\n実行：[scripts/run.py](scripts/run.py)\n');
+    expect(apply('## A\n', addReference('## A\n', { step: 'a', path: './scripts/run.py' }))).toBe('## A\n\nRun: [scripts/run.py](scripts/run.py)\n');
   });
 
   it('説明のないステップでは、参照の行を説明文として扱わない', () => {
     const result = apply('## A\n', addReference('## A\n', { step: 'a', path: 'a.md' }));
-    expect(result).toBe('## A\n\n参照：[a.md](a.md)\n');
+    expect(result).toBe('## A\n\nRead: [a.md](a.md)\n');
     expect(parseSkill(result).steps[0]!.summary).toEqual([]);
   });
 
@@ -161,10 +161,10 @@ describe('参照資料の追加', () => {
 
   it('同じ資料の重複を断る', () => {
     const dotted = '## A\n\n[資料](./a/./b.md)\n\n## References\n\n- [資料](./a/b.md)\n';
-    expect(() => addReference(dotted, { step: 'a', path: 'a/b.md' })).toThrow('すでに');
-    expect(() => addReference(dotted, { path: './a/b.md' })).toThrow('すでに');
-    expect(() => addReference(example, { path: 'references/policy.md' })).toThrow('すでに');
-    expect(() => addReference(example, { step: '内容を確認する', path: 'references/policy.md' })).toThrow('すでに');
+    expect(() => addReference(dotted, { step: 'a', path: 'a/b.md' })).toThrow('already');
+    expect(() => addReference(dotted, { path: './a/b.md' })).toThrow('already');
+    expect(() => addReference(example, { path: 'references/policy.md' })).toThrow('already');
+    expect(() => addReference(example, { step: '内容を確認する', path: 'references/policy.md' })).toThrow('already');
   });
 });
 
@@ -294,8 +294,8 @@ describe('予約見出し', () => {
   });
 
   it('見出しや閉じていないコードブロックを断る', () => {
-    expect(() => setSection('## A\n', 'overview', '## B')).toThrow('見出し');
-    expect(() => setSection('## A\n', 'overview', '```\nx')).toThrow('コードブロック');
+    expect(() => setSection('## A\n', 'overview', '## B')).toThrow('Headings');
+    expect(() => setSection('## A\n', 'overview', '```\nx')).toThrow('code blocks');
   });
 });
 
@@ -330,10 +330,10 @@ describe('ステップの編集', () => {
 
   it('反映できない内容を理由付きで断る', () => {
     const source = '## A\n\n## B\n';
-    expect(() => setStepContent(source, 'a', '## X')).toThrow('見出し');
-    expect(() => setStepContent(source, 'a', '文章\n---')).toThrow('見出し');
-    expect(() => setStepContent(source, 'a', '- [x](#b)')).toThrow('次の進み先');
-    expect(() => setStepContent(source, 'a', '```\nx')).toThrow('コードブロック');
+    expect(() => setStepContent(source, 'a', '## X')).toThrow('Headings');
+    expect(() => setStepContent(source, 'a', '文章\n---')).toThrow('Headings');
+    expect(() => setStepContent(source, 'a', '- [x](#b)')).toThrow('Next steps');
+    expect(() => setStepContent(source, 'a', '```\nx')).toThrow('code blocks');
   });
 
   it('進み先のないステップを取り除くと、条件なしのリンクも消え、条件付きのリンクは残る', () => {
@@ -354,7 +354,9 @@ describe('ステップの編集', () => {
   });
 
   it('使われていない名前を選ぶ', () => {
-    expect(unusedStepTitle('')).toBe('新しいステップ');
+    expect(unusedStepTitle('')).toBe('New step');
+    expect(unusedStepTitle('---\nname: a\n---\n', 'ja')).toBe('新しいステップ');
+    expect(unusedStepTitle('## New step\n', 'ja')).toBe('New step 2');
     expect(unusedStepTitle('## 新しいステップ\n\n## 新しいステップ2\n')).toBe('新しいステップ3');
   });
 });
@@ -375,7 +377,7 @@ describe('分岐の編集', () => {
   });
 
   it('同じ条件と進み先の組の重複を断る', () => {
-    expect(() => updateConnector(source, { from: 'a', index: 0, label: 'y', to: 'end' })).toThrow('すでに');
+    expect(() => updateConnector(source, { from: 'a', index: 0, label: 'y', to: 'end' })).toThrow('already');
   });
 
   it('Markdownの記号や矢印を含む条件も、そのまま読み戻せる', () => {

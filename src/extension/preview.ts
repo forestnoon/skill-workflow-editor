@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { checkSkill, parseSkill, renderSvg, type Problem, type Theme } from '../core';
+import { bodyAttributes, displayLanguage, html, translate } from './l10n';
 import { editorColumn, openReference } from './open';
 
 const UPDATE_DELAY_MS = 150;
@@ -51,7 +52,7 @@ export class SkillPreview {
     const folder = vscode.workspace.asRelativePath(document.uri, false).split('/').at(-2);
     this.panel = vscode.window.createWebviewPanel(
       'markdownSkillFramework.preview',
-      `ワークフロー図：${folder ?? document.fileName.split(/[\\/]/).at(-1)}`,
+      vscode.l10n.t('Workflow: {0}', folder ?? document.fileName.split(/[\\/]/).at(-1)!),
       { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
       { enableScripts: true, localResourceRoots: [media] },
     );
@@ -92,13 +93,13 @@ export class SkillPreview {
     );
     this.panel.onDidDispose(() => {
       clearTimeout(this.timer);
-      this.pngRequests.forEach((request) => request.reject(new Error('プレビューが閉じられました。')));
+      this.pngRequests.forEach((request) => request.reject(new Error(vscode.l10n.t('The preview was closed.'))));
       this.diagnostics.delete(this.uri);
       this.subscriptions.forEach((subscription) => subscription.dispose());
     });
 
     // 読み込みが終わるとWebviewから「ready」が届き、そこで最初の図を送る。
-    this.panel.webview.html = html(this.panel.webview, media);
+    this.panel.webview.html = page(this.panel.webview, media);
   }
 
   get onDidDispose(): vscode.Event<void> {
@@ -126,7 +127,7 @@ export class SkillPreview {
     let timeout: NodeJS.Timeout | undefined;
     try {
       return await new Promise<Uint8Array>((resolve, reject) => {
-        timeout = setTimeout(() => reject(new Error('画像への変換が時間内に終わりませんでした。')), PNG_TIMEOUT_MS);
+        timeout = setTimeout(() => reject(new Error(vscode.l10n.t('Converting the diagram to an image took too long.'))), PNG_TIMEOUT_MS);
         this.pngRequests.set(id, { svg, sent: false, resolve, reject });
         this.reveal();
         this.sendPngRequests();
@@ -162,7 +163,7 @@ export class SkillPreview {
   private receivePng(id: number, data: ArrayBuffer | undefined, error: string | undefined): void {
     const request = this.pngRequests.get(id);
     if (data) request?.resolve(new Uint8Array(data));
-    else request?.reject(new Error(error ?? '画像に変換できませんでした。'));
+    else request?.reject(new Error(error ?? vscode.l10n.t('Could not convert the diagram to an image.')));
   }
 
   private scheduleUpdate(): void {
@@ -172,12 +173,12 @@ export class SkillPreview {
 
   private update(): void {
     const doc = parseSkill(this.currentDocument.getText());
-    const problems = checkSkill(doc);
+    const problems = checkSkill(doc).map((problem) => ({ ...problem, message: translate(problem) }));
     this.diagnostics.set(this.uri, problems.map(toDiagnostic));
     void this.panel.webview.postMessage({
       type: 'update',
       step: this.highlighted,
-      svg: renderSvg(doc, { theme: currentTheme(), interactive: true, open: this.opened }),
+      svg: renderSvg(doc, { theme: currentTheme(), interactive: true, open: this.opened, language: displayLanguage() }),
       problems: problems.map(({ code, severity, message, range }) => ({ code, severity, message, line: range.start.line })),
     });
   }
@@ -215,26 +216,26 @@ function toDiagnostic(problem: Problem): vscode.Diagnostic {
   return diagnostic;
 }
 
-function html(webview: vscode.Webview, media: vscode.Uri): string {
+function page(webview: vscode.Webview, media: vscode.Uri): string {
   const file = (name: string) => webview.asWebviewUri(vscode.Uri.joinPath(media, name)).toString();
   const modifier = process.platform === 'darwin' ? 'Cmd' : 'Ctrl';
   const csp = `default-src 'none'; style-src ${webview.cspSource}; img-src blob:; script-src ${webview.cspSource};`;
   return `<!DOCTYPE html>
-<html lang="ja">
+<html lang="${displayLanguage()}">
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="${csp}">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="stylesheet" href="${file('preview.css')}">
-  <title>ワークフロー図</title>
+  <title>${html('Workflow diagram')}</title>
 </head>
-<body>
+<body ${bodyAttributes()}>
   <header>
     <section id="problems" aria-live="polite"></section>
-    <div id="zoom" role="group" aria-label="図の大きさ">
-      <button data-zoom="-1" title="縮小（${modifier}+-）" aria-label="縮小">－</button>
-      <button data-zoom="0" id="zoom-level" title="元の大きさに戻す（${modifier}+0）"></button>
-      <button data-zoom="1" title="拡大（${modifier}++）" aria-label="拡大">＋</button>
+    <div id="zoom" role="group" aria-label="${html('Diagram size')}">
+      <button data-zoom="-1" title="${html('Zoom out ({0})', `${modifier}+-`)}" aria-label="${html('Zoom out')}">−</button>
+      <button data-zoom="0" id="zoom-level" title="${html('Reset zoom ({0})', `${modifier}+0`)}"></button>
+      <button data-zoom="1" title="${html('Zoom in ({0})', `${modifier}++`)}" aria-label="${html('Zoom in')}">+</button>
     </div>
     <button id="open-all" hidden></button>
   </header>

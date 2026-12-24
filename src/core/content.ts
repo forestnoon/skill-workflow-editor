@@ -68,7 +68,7 @@ function toBlocks(node: Nodes, depth: number, definitions: Map<string, string>):
       return [{ kind: 'text', runs: toRuns(node.children, definitions, { bold: true }), depth }];
     case 'list':
       return node.children.flatMap((item, index) => {
-        const marker = node.ordered ? `${(node.start ?? 1) + index}.` : '・';
+        const marker = node.ordered ? `${(node.start ?? 1) + index}.` : '•';
         const [first, ...rest] = item.children.flatMap((child) => toBlocks(child, depth + 1, definitions));
         if (first?.kind === 'text' && !first.marker) return [{ ...first, marker }, ...rest];
         return [{ kind: 'text', runs: [], depth: depth + 1, marker }, ...(first ? [first] : []), ...rest];

@@ -9,7 +9,7 @@ export function editorColumn(uri: vscode.Uri): vscode.ViewColumn {
 /** SKILL.mdに書かれた資料を、SKILL.mdと同じ列に開く。 */
 export async function openReference(skill: vscode.Uri, path: string): Promise<void> {
   if (skill.scheme === 'untitled') {
-    void vscode.window.showWarningMessage('資料を開く前に、SKILL.mdを保存してください。');
+    void vscode.window.showWarningMessage(vscode.l10n.t('Save SKILL.md before opening its files.'));
     return;
   }
   const target = vscode.Uri.joinPath(skill, '..', path);
@@ -18,7 +18,7 @@ export async function openReference(skill: vscode.Uri, path: string): Promise<vo
     if (type & vscode.FileType.Directory) await vscode.commands.executeCommand('revealInExplorer', target);
     else await vscode.commands.executeCommand('vscode.open', target, { viewColumn: editorColumn(skill), preview: !isPreviewTab(skill) });
   } catch {
-    void vscode.window.showWarningMessage(`「${path}」を開けませんでした。ファイルがあるか確認してください。`);
+    void vscode.window.showWarningMessage(vscode.l10n.t('Could not open "{0}". Check that the file exists.', path));
   }
 }
 

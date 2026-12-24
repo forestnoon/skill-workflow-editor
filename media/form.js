@@ -1,22 +1,26 @@
 (() => {
+  /** 拡張機能から届いた翻訳。英語で使うときは空になる。 */
+  const translations = JSON.parse(document.body.dataset.l10n);
+  const t = (message, ...args) => (translations[message] ?? message).replace(/\{(\d+)\}/g, (_, index) => args[index]);
+
   const INPUT_DELAY_MS = 300;
   const END_ID = 'end';
   const SECTIONS = {
-    overview: { label: '前提条件', hint: '始める前に揃っている必要があるもの。1行に1つ、「- 」で始めて書きます。' },
-    notes: { label: '注意事項', hint: 'Skill全体に関わる注意。特定のステップだけの注意は、そのステップの内容に書きます。' },
-    examples: { label: '例', hint: '入力と、期待する結果の例。' },
-    references: { label: '参照資料', hint: '複数のステップで使う資料の一覧。' },
+    overview: { label: t('Prerequisites'), hint: t('What must be in place before starting. Write one per line, starting with "- ".') },
+    notes: { label: t('Notes'), hint: t('Notes about the whole skill. Put notes about a single step in the content of that step.') },
+    examples: { label: t('Examples'), hint: t('Sample inputs and expected results.') },
+    references: { label: t('References'), hint: t('Files used by more than one step.') },
   };
 
   /** frontmatterの、Agent Skillsの仕様にある任意の項目。 */
   const FIELDS = {
-    license: { label: 'ライセンス', hint: 'ライセンスの名前か、同梱したファイルの案内。例：MIT、Complete terms in LICENSE.txt' },
-    compatibility: { label: '動作環境', hint: '動かすために必要なツールやネットワークなど。500文字まで。例：Requires git and docker' },
-    metadata: { label: '付加情報', hint: '1行に1つ「author: 名前」の形で書きます。数字は「version: "1.0"」のように引用符で囲みます。' },
-    'allowed-tools': { label: '確認なしで使えるツール', hint: '空白で区切って並べます。例：Read Grep' },
+    license: { label: t('License'), hint: t('The license name, or a pointer to a bundled file. Examples: MIT, Complete terms in LICENSE.txt') },
+    compatibility: { label: t('Compatibility'), hint: t('Tools, network access, and so on that the skill needs. Up to 500 characters. Example: Requires git and docker') },
+    metadata: { label: t('Metadata'), hint: t('Write one "author: name" pair per line. Put numbers in quotes, as in version: "1.0".') },
+    'allowed-tools': { label: t('Pre-approved tools (allowed-tools)'), hint: t('Separate with spaces. Example: Read Grep') },
   };
-  const OTHER_FIELD_HINT = 'Agent Skillsの仕様にない項目です。claude.aiへのアップロードなど、受け付けられない場合があります。';
-  const fieldLabel = (key) => (FIELDS[key] ? `${FIELDS[key].label}（${key}）` : key);
+  const OTHER_FIELD_HINT = t('This field is not part of the Agent Skills specification. Some places, such as uploads to claude.ai, may reject it.');
+  const fieldLabel = (key) => FIELDS[key]?.label ?? key;
   const fieldHint = (key) => FIELDS[key]?.hint ?? OTHER_FIELD_HINT;
 
   const vscode = acquireVsCodeApi();
@@ -111,15 +115,15 @@
       return item({ kind: 'section', name }, SECTIONS[name].label, { missing: !exists });
     };
     outline.replaceChildren(
-      item({ kind: 'basic' }, '基本情報'),
+      item({ kind: 'basic' }, t('Basics')),
       section('overview'),
       h('div', { className: 'group' }, [
-        h('span', {}, ['ステップ']),
+        h('span', {}, [t('Steps')]),
         h('button', {
           className: 'add',
-          title: 'ステップを追加（つながりは「次の進み先」で決めます）',
-          ariaLabel: 'ステップを追加',
-          textContent: '＋',
+          title: t('Add a step (connect it with "Next steps")'),
+          ariaLabel: t('Add a step'),
+          textContent: '+',
           dataset: { action: 'addStep', focus: 'addStep' },
         }),
       ]),
@@ -154,8 +158,8 @@
     const key = JSON.stringify(selection);
     const button = h('button', {
       className: missing ? 'item missing' : 'item',
-      textContent: missing ? `＋ ${label}` : label,
-      title: missing ? `${label}を追加` : label,
+      textContent: missing ? `+ ${label}` : label,
+      title: missing ? t('Add {0}', label) : label,
       dataset: { focus: key },
     });
     if (key === JSON.stringify(state.selection)) button.setAttribute('aria-current', 'true');
@@ -174,23 +178,23 @@
 
   function buildBasic() {
     return [
-      h('h2', {}, ['基本情報']),
+      h('h2', {}, [t('Basics')]),
       field({
-        label: '名前（name）',
-        hint: '小文字の英数字とハイフン。フォルダーの名前と揃えます。',
+        label: t('Skill name'),
+        hint: t('Lowercase letters, numbers, and hyphens. Must match the folder name.'),
         read: () => state.form.name,
         edit: (value) => ({ field: 'name', value }),
       }),
       field({
-        label: '説明（description）',
-        hint: '何をするSkillで、いつ使うのか。AIはこの説明を見て、使うかどうかを判断します。',
+        label: t('Description'),
+        hint: t('What the skill does and when to use it. The AI decides whether to use the skill from this text.'),
         multiline: true,
         read: () => state.form.description,
         edit: (value) => ({ field: 'description', value }),
       }),
       buildFields(),
       field({
-        label: '図のタイトル',
+        label: t('Diagram title'),
         read: () => state.form.title,
         edit: (value) => ({ field: 'title', value }),
       }),
@@ -225,7 +229,7 @@
     });
     const discard = button('×', () => send({ field: 'field', key, value: '' }, () => {}));
     discard.className = 'discard';
-    discard.title = `「${key}」を削除`;
+    discard.title = t('Delete "{0}"', key);
     discard.ariaLabel = discard.title;
     row.classList.add('removable');
     row.append(discard);
@@ -235,9 +239,9 @@
   /** 項目を選ぶと入力欄を開き、「追加」を押したときに書き込む。 */
   function buildNewField() {
     const OTHER = '#other';
-    const picker = h('select', { className: 'picker', ariaLabel: '項目を追加' });
+    const picker = h('select', { className: 'picker', ariaLabel: t('Add a field') });
     const title = h('label', { htmlFor: 'new-field-value' });
-    const key = h('input', { type: 'text', placeholder: '項目名（例：model）', ariaLabel: '項目名', spellcheck: false });
+    const key = h('input', { type: 'text', placeholder: t('Field name (example: model)'), ariaLabel: t('Field name'), spellcheck: false });
     const value = h('textarea', { id: 'new-field-value', className: 'compact', rows: 1, spellcheck: false });
     const hint = h('p', { className: 'hint', id: 'new-field-hint' });
     const error = h('p', { className: 'error', role: 'alert', id: 'new-field-error' });
@@ -247,7 +251,7 @@
       picker.hidden = false;
       key.value = value.value = error.textContent = '';
     };
-    const add = button('追加', () => {
+    const add = button(t('Add'), () => {
       add.disabled = true;
       send({ field: 'newField', key: key.value, value: value.value }, (reason) => {
         add.disabled = false;
@@ -262,7 +266,7 @@
       value,
       error,
       hint,
-      h('div', { className: 'actions' }, [add, button('やめる', close)]),
+      h('div', { className: 'actions' }, [add, button(t('Cancel'), close)]),
     ]);
 
     value.addEventListener('input', () => fitHeight(value));
@@ -271,7 +275,7 @@
       const known = picker.value !== OTHER;
       key.value = known ? picker.value : '';
       key.hidden = known;
-      title.textContent = known ? fieldLabel(picker.value) : 'ほかの項目';
+      title.textContent = known ? fieldLabel(picker.value) : t('Other field');
       hint.textContent = fieldHint(picker.value);
       picker.value = '';
       picker.hidden = true;
@@ -283,11 +287,11 @@
       if (isEditing(picker)) return;
       const used = state.form.fields.map((candidate) => candidate.key);
       picker.replaceChildren(
-        h('option', { value: '', textContent: '＋ 項目を追加' }),
+        h('option', { value: '', textContent: t('+ Add a field') }),
         ...Object.keys(FIELDS)
           .filter((name) => !used.includes(name))
           .map((name) => h('option', { value: name, textContent: fieldLabel(name) })),
-        h('option', { value: OTHER, textContent: 'ほかの項目…' }),
+        h('option', { value: OTHER, textContent: t('Other field…') }),
       );
     });
     return h('div', { className: 'new-field' }, [picker, draft]);
@@ -298,14 +302,14 @@
     const parts = [
       h('h2', {}, [label]),
       field({
-        label: '内容',
-        hint: `${hint}空にすると、見出しごと取り除きます。`,
+        label: t('Content'),
+        hint: t('{0} Leave it empty to remove the whole section.', hint),
         multiline: true,
         read: () => state.form.sections.find((section) => section.name === name).content,
         edit: (value) => ({ field: 'section', name, value }),
       }),
     ];
-    if (name === 'references') parts.push(button('＋ ファイルを追加', () => post({ type: 'addReference' })));
+    if (name === 'references') parts.push(button(t('+ Add a file'), () => post({ type: 'addReference' })));
     return parts;
   }
 
@@ -313,7 +317,7 @@
   const stepId = () => state.selection.id;
   const currentStep = () => state.form.steps.find((step) => step.id === stepId());
   const titleOf = (id) =>
-    id === END_ID ? '終了' : (state.form.steps.find((step) => step.id === id)?.title ?? `見つからないステップ（#${id}）`);
+    id === END_ID ? t('End') : (state.form.steps.find((step) => step.id === id)?.title ?? t('Missing step (#{0})', id));
 
   function buildStep() {
     const references = h('ul', { className: 'plain' });
@@ -323,33 +327,33 @@
           // 文言がパスのままなら、ファイル名だけを見せる。パスはツールチップで分かる。
           const open = button(label === path ? path.split('/').filter(Boolean).at(-1) : label, () => post({ type: 'openFile', path }));
           open.className = 'link';
-          open.title = `${path}を開く`;
+          open.title = t('Open {0}', path);
           return h('li', {}, [open]);
         }),
       );
     });
 
-    const remove = button('このステップを削除', () => post({ type: 'removeStep', id: stepId() }));
+    const remove = button(t('Delete this step'), () => post({ type: 'removeStep', id: stepId() }));
     remove.className = 'danger';
     return [
-      h('h2', {}, ['ステップ']),
+      h('h2', {}, [t('Step')]),
       field({
-        label: '名前',
-        hint: '「内容を確認する」のように、何をするかが分かる名前。',
+        label: t('Step name'),
+        hint: t('A name that says what to do, such as "Check the request".'),
         read: () => currentStep().title,
         edit: (value) => ({ field: 'stepTitle', id: stepId(), value }),
       }),
       field({
-        label: '内容',
-        hint: 'AIへの指示。Markdownで書けます。',
+        label: t('Content'),
+        hint: t('Instructions for the AI. You can use Markdown.'),
         multiline: true,
         read: () => currentStep().content,
         edit: (value) => ({ field: 'stepContent', id: stepId(), value }),
       }),
       h('fieldset', {}, [
-        h('legend', {}, ['参照資料']),
+        h('legend', {}, [t('References')]),
         references,
-        button('＋ ファイルを追加', () => post({ type: 'addReference', step: stepId() })),
+        button(t('+ Add a file'), () => post({ type: 'addReference', step: stepId() })),
       ]),
       buildConnectors(),
       h('div', { className: 'footer' }, [remove]),
@@ -357,10 +361,10 @@
   }
 
   function buildConnectors() {
-    const undecided = h('p', { className: 'notice' }, ['まだ決まっていません。ここで終わるときは「終了」を選びます。']);
+    const undecided = h('p', { className: 'notice' }, [t('Not decided yet. If the flow ends here, choose "End".')]);
     const inline = h('p', { className: 'hint' });
     const rows = h('div', { className: 'connectors' });
-    const add = h('select', { className: 'picker', ariaLabel: '進み先を追加' });
+    const add = h('select', { className: 'picker', ariaLabel: t('Add a next step') });
     const error = h('p', { className: 'error', role: 'alert' });
     let rowSyncers = [];
     let count = -1;
@@ -379,9 +383,10 @@
       const { connectors, inlineConnectors } = currentStep();
       undecided.hidden = connectors.length + inlineConnectors.length > 0;
       inline.hidden = !inlineConnectors.length;
-      inline.textContent = `内容の中のリンク：${inlineConnectors
-        .map(({ label, to }) => `${label || '条件なし'} → ${titleOf(to)}`)
-        .join('、')}（「内容」の欄で編集します）`;
+      inline.textContent = t(
+        'Links in the content: {0} (edit them under "Content")',
+        inlineConnectors.map(({ label, to }) => `${label || t('No condition')} → ${titleOf(to)}`).join(' / '),
+      );
 
       if (count !== connectors.length) {
         count = connectors.length;
@@ -395,20 +400,20 @@
     });
     const fillChoices = () =>
       add.replaceChildren(
-        h('option', { value: '', textContent: '＋ 進み先を追加' }),
+        h('option', { value: '', textContent: t('+ Add a next step') }),
         ...destinations().map((id) => h('option', { value: id, textContent: titleOf(id) })),
       );
     add.addEventListener('blur', fillChoices);
 
-    return h('fieldset', {}, [h('legend', {}, ['次の進み先']), undecided, inline, rows, add, error]);
+    return h('fieldset', {}, [h('legend', {}, [t('Next steps')]), undecided, inline, rows, add, error]);
   }
 
   const destinations = () => [...state.form.steps.map((step) => step.id), END_ID];
 
   /** 1つの進み先。条件の欄は、進み先が2つ以上あるか、条件がすでに書かれているときだけ表示する。 */
   function connectorRow(index) {
-    const label = h('input', { type: 'text', className: 'condition', placeholder: '条件を入力', ariaLabel: '条件' });
-    const to = h('select', { ariaLabel: '進み先' });
+    const label = h('input', { type: 'text', className: 'condition', placeholder: t('Enter a condition'), ariaLabel: t('Condition') });
+    const to = h('select', { ariaLabel: t('Next step') });
     const error = h('p', { className: 'error', role: 'alert' });
     let busy = false;
     const read = () => currentStep().connectors[index] ?? { label: '', to: '' };
@@ -450,7 +455,7 @@
 
     const discard = button('×', () => post({ type: 'removeConnector', id: stepId(), index }));
     discard.className = 'discard';
-    discard.title = 'この進み先を削除';
+    discard.title = t('Delete this next step');
     discard.ariaLabel = discard.title;
     const element = h('div', { className: 'connector' }, [
       h('div', { className: 'route' }, [

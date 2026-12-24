@@ -22,6 +22,7 @@ import {
   type ReservedName,
   type TextEdit,
 } from '../core';
+import { bodyAttributes, displayLanguage, html, translate } from './l10n';
 import { openReference } from './open';
 import { relativePath } from './path';
 
@@ -91,7 +92,7 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
     view.onDidDispose(() => {
       this.view = undefined;
     });
-    view.webview.html = html(view.webview, this.media);
+    view.webview.html = page(view.webview, this.media);
   }
 
   get target(): vscode.Uri | undefined {
@@ -130,7 +131,7 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
 
   private enqueue(task: () => Promise<void>): void {
     this.queue = this.queue.then(task).catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = error instanceof EditError ? translate(error) : error instanceof Error ? error.message : String(error);
       void vscode.window.showErrorMessage(message);
       if (!(error instanceof EditError)) console.error(error);
     });
@@ -177,7 +178,7 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
       }
     } catch (reason) {
       if (!(reason instanceof EditError)) throw reason;
-      error = reason.message;
+      error = translate(reason);
     }
     // 結果より先に最新の値を届け、入力欄が古い値に戻らないようにする。
     await this.refresh();
@@ -187,7 +188,7 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
   /** 選択中のステップの次か、選んでいなければ末尾に加える。 */
   private async insertStep(): Promise<void> {
     const after = this.selectedStep ?? parseSkill((await this.document()).getText()).steps.at(-1)?.id;
-    await this.apply((source) => addStep(source, { after, title: unusedStepTitle(source) }));
+    await this.apply((source) => addStep(source, { after, title: unusedStepTitle(source, displayLanguage()) }));
     const { steps } = parseSkill((await this.document()).getText());
     const added = steps[steps.findIndex((step) => step.id === after) + 1];
     if (added) await this.select({ kind: 'step', id: added.id }, 'title');
@@ -199,12 +200,14 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
     const index = steps.findIndex((step) => step.id === id);
     if (index < 0) return;
     const orphaned = countOrphanedLinks(source, id);
-    const remove = '削除';
+    const remove = vscode.l10n.t('Delete');
     const answer = await vscode.window.showWarningMessage(
-      `ステップ「${steps[index]!.title}」を削除しますか？`,
+      vscode.l10n.t('Delete the step "{0}"?', steps[index]!.title),
       {
         modal: true,
-        detail: orphaned ? `このステップへ進む条件が${orphaned}件あります。削除した後に、進み先を選び直してください。` : undefined,
+        detail: orphaned
+          ? vscode.l10n.t('Conditions that lead to this step: {0}. After deleting it, choose where they go next.', orphaned)
+          : undefined,
       },
       remove,
     );
@@ -216,14 +219,14 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
 
   private async pickReference(step: string | undefined): Promise<void> {
     const { uri } = await this.document();
-    if (uri.scheme === 'untitled') throw new EditError('参照資料を追加する前に、ファイルを保存してください。');
+    if (uri.scheme === 'untitled') throw new EditError('Save the file before adding references.');
     const folder = vscode.Uri.joinPath(uri, '..');
     const [file] =
-      (await vscode.window.showOpenDialog({ title: '参照資料を選択', openLabel: '追加', defaultUri: folder })) ?? [];
+      (await vscode.window.showOpenDialog({ title: vscode.l10n.t('Select a reference file'), openLabel: vscode.l10n.t('Add'), defaultUri: folder })) ?? [];
     if (!file) return;
     const path = relativePath(folder, file);
-    if (!path) throw new EditError('Skillと一緒に配布できるよう、SKILL.mdと同じフォルダー以下のファイルを選んでください。');
-    if (file.toString() === uri.toString()) throw new EditError('このファイル自身は参照資料にできません。');
+    if (!path) throw new EditError('Choose a file in the same folder as SKILL.md or below it, so that it can be distributed with the skill.');
+    if (file.toString() === uri.toString()) throw new EditError('This file cannot refer to itself.');
     await this.apply((source) => addReference(source, { step, path }));
     if (step === undefined) await this.select({ kind: 'section', name: 'references' });
     else await this.refresh();
@@ -248,7 +251,7 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
     if (start === end && !text) return;
     const edit = new vscode.WorkspaceEdit();
     edit.replace(document.uri, new vscode.Range(document.positionAt(start), document.positionAt(end)), text);
-    if (!(await vscode.workspace.applyEdit(edit))) throw new EditError('ファイルを編集できませんでした。');
+    if (!(await vscode.workspace.applyEdit(edit))) throw new EditError('Could not edit the file.');
   }
 
   /** Markdownを表示しているエディタがあれば、選んだ項目の位置までスクロールする。 */
@@ -271,7 +274,7 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
   }
 
   private async document(): Promise<vscode.TextDocument> {
-    if (!this.uri) throw new EditError('SKILL.mdを開いてください。');
+    if (!this.uri) throw new EditError('Open a SKILL.md file.');
     return vscode.workspace.openTextDocument(this.uri);
   }
 
@@ -353,31 +356,31 @@ function toTextEdit(source: string, edit: FormEdit): TextEdit {
   }
 }
 
-function html(webview: vscode.Webview, media: vscode.Uri): string {
+function page(webview: vscode.Webview, media: vscode.Uri): string {
   const file = (name: string) => webview.asWebviewUri(vscode.Uri.joinPath(media, name)).toString();
   const csp = `default-src 'none'; style-src ${webview.cspSource}; script-src ${webview.cspSource};`;
   return `<!DOCTYPE html>
-<html lang="ja">
+<html lang="${displayLanguage()}">
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="${csp}">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="stylesheet" href="${file('form.css')}">
-  <title>Skillエディター</title>
+  <title>${html('Skill Editor')}</title>
 </head>
-<body>
+<body ${bodyAttributes()}>
   <div id="empty" hidden>
-    <p>SKILL.mdを開くと、ここで構成を編集できます。</p>
-    <button class="primary" data-action="createSkill">新しいSkillを作成</button>
+    <p>${html('Open a SKILL.md file to edit its structure here.')}</p>
+    <button class="primary" data-action="createSkill">${html('Create a new skill')}</button>
   </div>
   <div id="editor" hidden>
     <header>
       <span id="file"></span>
-      <button data-action="openPreview">図を表示</button>
-      <button data-action="save" id="save">保存</button>
+      <button data-action="openPreview">${html('Show diagram')}</button>
+      <button data-action="save" id="save">${html('Save')}</button>
     </header>
-    <nav id="outline" aria-label="Skillの構成"></nav>
-    <section id="form" aria-label="入力フォーム"></section>
+    <nav id="outline" aria-label="${html('Skill structure')}"></nav>
+    <section id="form" aria-label="${html('Input form')}"></section>
   </div>
   <script src="${file('form.js')}"></script>
 </body>

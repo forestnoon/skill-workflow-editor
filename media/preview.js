@@ -1,4 +1,8 @@
 (() => {
+  /** 拡張機能から届いた翻訳。英語で使うときは空になる。 */
+  const translations = JSON.parse(document.body.dataset.l10n);
+  const t = (message, ...args) => (translations[message] ?? message).replace(/\{(\d+)\}/g, (_, index) => args[index]);
+
   // 高解像度の画面でも文字がぼやけない倍率。上限はChromiumのcanvasの制限による。
   const PNG_SCALE = 2;
   const MAX_CANVAS_SIZE = 16384;
@@ -11,7 +15,7 @@
   /** 1回の操作で変える量の上限。マウスのホイールは、つまむ操作より大きな値を一度に送ってくる。 */
   const MAX_WHEEL_DELTA = 25;
 
-  const SEVERITIES = { error: 'エラー', warning: '警告' };
+  const PROBLEMS = { error: 'Error (line {0}): {1}', warning: 'Warning (line {0}): {1}' };
 
   const vscode = acquireVsCodeApi();
   const diagram = document.getElementById('diagram');
@@ -55,7 +59,7 @@
       const image = new Image();
       await new Promise((resolve, reject) => {
         image.onload = resolve;
-        image.onerror = () => reject(new Error('SVGを読み込めませんでした。'));
+        image.onerror = () => reject(new Error(t('Could not load the SVG.')));
         image.src = url;
       });
       const { naturalWidth: width, naturalHeight: height } = image;
@@ -65,7 +69,7 @@
       canvas.height = Math.floor(height * scale);
       canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-      if (!blob) throw new Error('図が大きすぎるため、PNGに変換できませんでした。');
+      if (!blob) throw new Error(t('The diagram is too large to convert to PNG.'));
       return await blob.arrayBuffer();
     } finally {
       URL.revokeObjectURL(url);
@@ -160,7 +164,7 @@
 
   function showOpenAll() {
     openAll.hidden = !toggles().length;
-    openAll.textContent = toggles().every(isOpen) ? 'すべて閉じる' : 'すべて開く';
+    openAll.textContent = toggles().every(isOpen) ? t('Close all') : t('Open all');
   }
 
   openAll.addEventListener('click', () => {
@@ -200,7 +204,7 @@
   function showProblems(items) {
     if (!items.length) {
       const message = document.createElement('p');
-      message.textContent = '記法の問題は見つかりませんでした';
+      message.textContent = t('No notation problems found');
       problems.replaceChildren(message);
       return;
     }
@@ -208,14 +212,14 @@
     for (const item of items.filter(({ severity }) => severity !== 'info')) {
       const button = document.createElement('button');
       button.className = item.severity;
-      button.textContent = `${SEVERITIES[item.severity]}（${item.line + 1}行目）：${item.message}`;
+      button.textContent = t(PROBLEMS[item.severity], item.line + 1, item.message);
       button.addEventListener('click', () => reveal(item.line));
       const entry = document.createElement('li');
       entry.append(button);
       if (item.code === 'no-connectors') {
         const connect = document.createElement('button');
         connect.className = 'fix';
-        connect.textContent = '上から順につなぐ';
+        connect.textContent = t('Connect from top to bottom');
         connect.addEventListener('click', () => vscode.postMessage({ type: 'connectInOrder' }));
         entry.append(connect);
       }
@@ -226,7 +230,7 @@
     if (count) {
       const entry = document.createElement('li');
       entry.className = 'info';
-      entry.textContent = `注意：書きかけのステップが${count}件あります（黄色のカード）`;
+      entry.textContent = t('Unfinished steps: {0} (yellow cards)', count);
       list.append(entry);
     }
     problems.replaceChildren(list);

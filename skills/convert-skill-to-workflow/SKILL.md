@@ -76,16 +76,20 @@ node <このSkillのフォルダー>/scripts/check.cjs <書き直したSKILL.md>
 
 実行：[scripts/check.cjs](scripts/check.cjs)
 
+結果は英語で表示される。`Notation problems`が記法の問題で、`Error`、`Warning`、`Info`の3種類がある。
+
+WindowsのPowerShellで結果の日本語が文字化けするときは、先に`[Console]::OutputEncoding = [Text.Encoding]::UTF8`を実行してから、もう一度検査する。
+
 Node.jsが入っていないときは、入れさせようとせず、[references/notation.md](references/notation.md)の規則と1つずつ照らし合わせる。スクリプトで検査していないことは、結果と一緒に伝える。
 
 次の進み先：
 
-- エラー、警告、注意のどれかがある → [新しいファイルに書き直す](#新しいファイルに書き直す)
+- 記法の問題が1件以上ある → [新しいファイルに書き直す](#新しいファイルに書き直す)
 - 記法の問題が0件 → [元のSkillと見比べる](#元のskillと見比べる)
 
 ## 元のSkillと見比べる
 
-元のSKILL.mdを上から1文ずつ見て、書き直した文章のどこにあるかを確かめる。スクリプトが示した「元のSkillから消えたもの」も、消えてよい理由があるかを1件ずつ確かめる。スクリプトは文章の意味までは比べない。
+元のSKILL.mdを上から1文ずつ見て、書き直した文章のどこにあるかを確かめる。スクリプトが`Missing from the original`に示したものも、消えてよい理由があるかを1件ずつ確かめる。スクリプトは文章の意味までは比べない。
 
 特に、次の点を見落としやすい。
 

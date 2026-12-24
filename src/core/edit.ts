@@ -1,9 +1,11 @@
 import GithubSlugger from 'github-slugger';
 import { isMap, parseDocument, stringify } from 'yaml';
 import { encodeValue, fieldBlock, findPair, type FieldBlock } from './fields';
+import { LABELS, WORDINGS, languageOf, type Language } from './language';
+import { format, type Message } from './message';
 import { END_ID, RESERVED_HEADINGS, type ReservedName, type SkillDocument } from './model';
 import { analyzeSkill, conditionOf, decode, inlineText, normalizePath, walk, type Analysis, type Section } from './parse';
-import { contentOf, isBulletList, isLead, lineStart, normalize, regionOf, wholeContentOf, wordingOf } from './region';
+import { contentOf, isBulletList, isLead, lineStart, normalize, regionOf, wholeContentOf, leadOf } from './region';
 
 /** 元の文章のstartからendまでをtextに置き換える編集。 */
 export interface TextEdit {
@@ -13,11 +15,21 @@ export interface TextEdit {
 }
 
 /** 利用者にそのまま見せられる、編集できない理由。 */
-export class EditError extends Error {}
+export class EditError extends Error implements Message {
+  readonly args: Message['args'];
 
-const BROKEN_STRUCTURE = 'Markdownの構造が崩れるため、反映していません。閉じていないコードブロックなどがないか確認してください。';
-const BROKEN_FRONTMATTER = 'frontmatterを読み取れないため、反映していません。Markdownを直接直してください。';
-const STEP_NOT_FOUND = '対象のステップが見つかりません。表示が更新されてから、もう一度お試しください。';
+  constructor(
+    readonly template: string,
+    ...args: Message['args']
+  ) {
+    super(format({ template, args }));
+    this.args = args;
+  }
+}
+
+const BROKEN_STRUCTURE = 'Not applied, because it would break the Markdown structure. Check for unclosed code blocks and similar issues.';
+const BROKEN_FRONTMATTER = 'Not applied, because the frontmatter cannot be read. Fix it in the Markdown file.';
+const STEP_NOT_FOUND = 'The step was not found. Wait for the view to update, then try again.';
 
 type Escape = (text: string) => string;
 
@@ -50,14 +62,14 @@ export function setFrontmatter(source: string, key: 'name' | 'description', valu
 /** nameとdescription以外の項目を加える。 */
 export function addField(source: string, key: string, value: string): TextEdit {
   const name = key.trim();
-  if (!name) throw new EditError('項目名を入力してください。');
+  if (!name) throw new EditError('Enter a field name.');
   if (!/^[\p{L}\p{N}_][\p{L}\p{N}_.-]*$/u.test(name)) {
-    throw new EditError('項目名には、文字、数字、「-」「_」「.」だけを使えます。');
+    throw new EditError('Field names can only contain letters, numbers, "-", "_", and ".".');
   }
-  if (name === 'name' || name === 'description') throw new EditError(`「${name}」は、専用の欄で入力してください。`);
-  if (!value.trim()) throw new EditError('値を入力してください。');
+  if (name === 'name' || name === 'description') throw new EditError('Use the dedicated input for "{0}".', name);
+  if (!value.trim()) throw new EditError('Enter a value.');
   const block = readableBlock(source);
-  if (block && findPair(block, name)) throw new EditError(`「${name}」は、すでにあります。`);
+  if (block && findPair(block, name)) throw new EditError('"{0}" already exists.', name);
   return setField(source, name, value);
 }
 
@@ -71,7 +83,7 @@ export function setField(source: string, key: string, value: string): TextEdit {
   const encoded = encodeValue(value, { nested: key === 'metadata', prose: /^[|>]/.test(text) });
   const written = parseDocument(`x:${encoded}`);
   if (key === 'metadata' && value.trim() && !isMap(written.get('x'))) {
-    throw new EditError('metadataは、1行に1つ「author: 名前」の形で入力してください。コロンの後には空白が要ります。');
+    throw new EditError('Enter metadata as one "author: name" pair per line, with a space after the colon.');
   }
 
   const newline = eol(source);
@@ -97,7 +109,7 @@ export function setField(source: string, key: string, value: string): TextEdit {
   else delete expected[key];
   const after = fieldBlock(result, analyzeSkill(result).root);
   if (!after || after.doc.errors.length || JSON.stringify(values(after)) !== JSON.stringify(expected)) {
-    throw new EditError('frontmatterのほかの項目に影響するため、反映していません。Markdownを直接直してください。');
+    throw new EditError('Not applied, because it would affect other frontmatter fields. Edit the Markdown file instead.');
   }
   return difference(source, result);
 }
@@ -136,7 +148,7 @@ export function setTitle(source: string, value: string): TextEdit {
     },
     (after) =>
       (after.titleNode ? inlineText(after.titleNode) : '') === title && sameFlow(before.doc, after.doc),
-    '同じ名前の見出しがあるか、タイトルとして使えない文字が含まれています。',
+    'A heading with the same name exists, or the title contains characters that cannot be used.',
   );
 }
 
@@ -188,12 +200,13 @@ function insertSection(source: string, { sections }: Analysis, name: ReservedNam
 
 // ---- ステップ ----
 
-export function unusedStepTitle(source: string): string {
-  const { anchors } = analyzeSkill(source);
-  const base = '新しいステップ';
-  let title = base;
-  for (let count = 2; anchors.has(slug(title)); count++) title = `${base}${count}`;
-  return title;
+/** fallbackは、本文がまだなく、言語を見分けられないときに使う。 */
+export function unusedStepTitle(source: string, fallback?: Language): string {
+  const { anchors, root } = analyzeSkill(source);
+  const { newStep } = WORDINGS[languageOf(root, fallback)];
+  let count = 1;
+  while (anchors.has(slug(newStep(count)))) count++;
+  return newStep(count);
 }
 
 /**
@@ -255,7 +268,7 @@ export function setStepContent(source: string, id: string, value: string): TextE
   const last = analyzeSkill(`## x\n\n${content}\n`).sections[0]?.body.at(-1);
   // 進み先のリストは直前の箇条書きとつながってしまうため、間に1行を置く。
   const separate = connectors.length && last && isBulletList(last) && !lead;
-  const text = content.replace(/\n/g, newline) + (separate ? newline.repeat(2) + wordingOf(before.root).lead : '');
+  const text = content.replace(/\n/g, newline) + (separate ? newline.repeat(2) + leadOf(before) : '');
 
   return attempt(
     source,
@@ -328,7 +341,7 @@ export function addConnector(source: string, { from, to }: { from: string; to: s
   const before = analyzeSkill(source);
   const section = findStep(before, from);
   if (to !== END_ID) findStep(before, to);
-  if (hasEdge(before.doc, from, to, '')) throw new EditError(`「${titleOf(before, to)}」は、すでに進み先になっています。`);
+  if (hasEdge(before.doc, from, to, '')) throw new EditError('"{0}" is already a next step.', titleOf(before, to));
   return attempt(
     source,
     (escape) => appendConnector(source, before, section, link(titleOf(before, to), `#${to}`, escape)),
@@ -348,7 +361,7 @@ export function updateConnector(
   const connector = findConnector(source, before, from, index);
   const keys = connectorKeys(source, before, from);
   const expected = keys.with(index, connectorKey(label, to));
-  if (keys.toSpliced(index, 1).includes(connectorKey(label, to))) throw new EditError('同じ条件と進み先の組が、すでにあります。');
+  if (keys.toSpliced(index, 1).includes(connectorKey(label, to))) throw new EditError('The same condition and next step already exist.');
   // 条件を変えていなければ、太字などの書式を残す。
   const { conditionRange, item, link: node } = connector;
   const unchanged = (connector.condition ?? connector.label) === label;
@@ -369,7 +382,7 @@ export function updateConnector(
 export function connectInOrder(source: string): TextEdit {
   const before = analyzeSkill(source);
   const { steps, edges } = before.doc;
-  if (edges.length) throw new EditError('進み先がすでに書かれているため、まとめてつなげません。');
+  if (edges.length) throw new EditError('Cannot connect all steps at once, because some next steps are already written.');
   const targets = steps.map((_, index) => steps[index + 1]?.id ?? END_ID);
   return attempt(
     source,
@@ -424,11 +437,11 @@ export function addReference(source: string, options: { step?: string; path: str
     const { content, headingEnd } = regionOf(source, findStep(before, options.step));
     const references = (doc: SkillDocument) => doc.steps.find((step) => step.id === options.step)?.references ?? [];
     if (references(before.doc).some((reference) => reference.path === path)) {
-      throw new EditError('このステップは、同じ資料をすでに参照しています。');
+      throw new EditError('This step already refers to the same file.');
     }
     return attempt(
       source,
-      (escape) => insertBlock(source, content?.end ?? headingEnd, `${/^scripts\//.test(path) ? '実行' : '参照'}：${link(path, url, escape)}`),
+      (escape) => insertBlock(source, content?.end ?? headingEnd, WORDINGS[before.doc.language][/^scripts\//.test(path) ? 'run' : 'read'] + link(path, url, escape)),
       ({ doc }) =>
         preserves(before.doc, doc) &&
         references(doc).some((reference) => reference.path === path && reference.label === path),
@@ -439,7 +452,7 @@ export function addReference(source: string, options: { step?: string; path: str
   const items = (doc: SkillDocument) =>
     doc.reserved.filter((reserved) => reserved.name === 'references').flatMap((reserved) => reserved.items.map((item) => item.text));
   if (section?.references.some((reference) => reference.path === path)) {
-    throw new EditError('Referencesに、同じ資料がすでにあります。');
+    throw new EditError('References already contains the same file.');
   }
   return attempt(
     source,
@@ -491,24 +504,24 @@ function sameFlow(before: SkillDocument, after: SkillDocument, except?: string):
 
 function reasonFor(content: string): string {
   const { titleNode, sections } = analyzeSkill(content);
-  if (titleNode || sections.length) return '「#」と「##」の見出しは、内容の中では使えません。「###」以下を使ってください。';
+  if (titleNode || sections.length) return 'Headings with "#" and "##" cannot be used in the content. Use "###" or deeper.';
   const probe = `## x\n\n${content}\n`;
   if (regionOf(probe, analyzeSkill(probe).sections[0]!).connectors.length) {
-    return '「条件 → [行き先](#…)」の項目は、「次の進み先」に追加してください。';
+    return 'Add "condition → [step](#…)" items under "Next steps" instead.';
   }
   return BROKEN_STRUCTURE;
 }
 
 function checkStepTitle(name: string, anchors: Set<string>): void {
-  if (!name) throw new EditError('名前を入力してください。');
-  if (/[\r\n]/.test(name)) throw new EditError('名前は1行で入力してください。');
+  if (!name) throw new EditError('Enter a name.');
+  if (/[\r\n]/.test(name)) throw new EditError('Enter the name on a single line.');
   if (RESERVED_HEADINGS.some((reserved) => reserved === name.toLowerCase())) {
-    throw new EditError(`「${name}」は予約見出しのため、ステップの名前に使えません。`);
+    throw new EditError('"{0}" is a reserved heading and cannot be used as a step name.', name);
   }
   const anchor = slug(name);
-  if (!anchor) throw new EditError('文字か数字を含む名前にしてください。');
-  if (anchor === END_ID) throw new EditError(`「${name}」は終了を表すため、ステップの名前に使えません。`);
-  if (anchors.has(anchor)) throw new EditError('同じ名前の見出しがすでにあります。');
+  if (!anchor) throw new EditError('The name must contain a letter or a number.');
+  if (anchor === END_ID) throw new EditError('"{0}" represents the end of the flow and cannot be used as a step name.', name);
+  if (anchors.has(anchor)) throw new EditError('A heading with the same name already exists.');
 }
 
 function findStep({ sections }: Analysis, id: string): Section {
@@ -517,13 +530,13 @@ function findStep({ sections }: Analysis, id: string): Section {
   return section;
 }
 
-function titleOf({ doc, root }: Analysis, id: string): string {
-  return id === END_ID ? wordingOf(root).end : (doc.steps.find((step) => step.id === id)?.title ?? id);
+function titleOf({ doc }: Analysis, id: string): string {
+  return id === END_ID ? LABELS[doc.language].end : (doc.steps.find((step) => step.id === id)?.title ?? id);
 }
 
 function findConnector(source: string, analysis: Analysis, from: string, index: number) {
   const connector = regionOf(source, findStep(analysis, from)).connectors[index];
-  if (!connector) throw new EditError('対象の進み先が見つかりません。表示が更新されてから、もう一度お試しください。');
+  if (!connector) throw new EditError('The next step was not found. Wait for the view to update, then try again.');
   return connector;
 }
 
@@ -554,10 +567,10 @@ function insertFirstStep(source: string, { sections }: Analysis, heading: string
 }
 
 /** 進み先のリストに続ける。まだなければ、「次の進み先：」の行を置いて新しいリストを作る。 */
-function appendConnector(source: string, { root }: Analysis, section: Section, item: string): string {
+function appendConnector(source: string, before: Analysis, section: Section, item: string): string {
   if (regionOf(source, section).connectors.length) return appendItem(source, section, item);
   const last = section.body.at(-1);
-  const lead = last && isLead(last) ? [] : [wordingOf(root).lead, ''];
+  const lead = last && isLead(last) ? [] : [leadOf(before), ''];
   return insertBlock(source, endOf(section), [...lead, `- ${item}`].join(eol(source)));
 }
 

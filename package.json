@@ -1,7 +1,7 @@
 {
   "name": "markdown-skill-framework",
   "displayName": "Markdown Skill Framework",
-  "description": "SKILL.mdをフォームで組み立て、ワークフロー図として表示・書き出しする",
+  "description": "%description%",
   "version": "0.1.0",
   "license": "MIT",
   "private": true,
@@ -12,6 +12,7 @@
     "Visualization"
   ],
   "main": "./dist/extension.js",
+  "l10n": "./l10n",
   "activationEvents": [],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -24,7 +25,7 @@
       "activitybar": [
         {
           "id": "markdownSkillFramework",
-          "title": "Skillエディター",
+          "title": "%editor%",
           "icon": "media/icon.svg"
         }
       ]
@@ -34,48 +35,48 @@
         {
           "id": "markdownSkillFramework.form",
           "type": "webview",
-          "name": "Skillエディター"
+          "name": "%editor%"
         }
       ]
     },
     "commands": [
       {
         "command": "markdownSkillFramework.createSkill",
-        "title": "新しいSkillを作成",
+        "title": "%createSkill%",
         "category": "Skill",
         "icon": "$(new-file)"
       },
       {
         "command": "markdownSkillFramework.showPreview",
-        "title": "ワークフロー図のプレビューを開く",
+        "title": "%showPreview%",
         "category": "Skill",
         "icon": "$(type-hierarchy-sub)"
       },
       {
         "command": "markdownSkillFramework.exportSvg",
-        "title": "ワークフロー図をSVGで書き出す",
-        "shortTitle": "SVGで書き出す",
+        "title": "%exportSvg%",
+        "shortTitle": "%exportSvgShort%",
         "category": "Skill"
       },
       {
         "command": "markdownSkillFramework.exportPng",
-        "title": "ワークフロー図をPNGで書き出す",
-        "shortTitle": "PNGで書き出す",
+        "title": "%exportPng%",
+        "shortTitle": "%exportPngShort%",
         "category": "Skill"
       },
       {
         "command": "markdownSkillFramework.zoomIn",
-        "title": "ワークフロー図を拡大する",
+        "title": "%zoomIn%",
         "category": "Skill"
       },
       {
         "command": "markdownSkillFramework.zoomOut",
-        "title": "ワークフロー図を縮小する",
+        "title": "%zoomOut%",
         "category": "Skill"
       },
       {
         "command": "markdownSkillFramework.zoomReset",
-        "title": "ワークフロー図を元の大きさに戻す",
+        "title": "%zoomReset%",
         "category": "Skill"
       }
     ],
@@ -189,7 +190,7 @@
     "submenus": [
       {
         "id": "markdownSkillFramework.export",
-        "label": "ワークフロー図を書き出す",
+        "label": "%export%",
         "icon": "$(export)"
       }
     ]

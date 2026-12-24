@@ -1,3 +1,4 @@
+import { format, type Message } from './message';
 import { END_ID, type Edge, type Problem, type Range, type SkillDocument } from './model';
 
 const MAX_LINES = 500;
@@ -6,32 +7,32 @@ const TOP: Range = { start: { line: 0, character: 0 }, end: { line: 0, character
 /** SPEC.mdの「チェック項目」のうち、SKILL.md単体で判定できるものを調べる。 */
 export function checkSkill(doc: SkillDocument): Problem[] {
   const problems: Problem[] = [];
-  const report = (severity: Problem['severity']) => (code: string, message: string, range: Range, step?: string) =>
-    problems.push({ code, severity, message, range, step });
+  const report = (severity: Problem['severity']) => (code: string, [template, ...args]: [string, ...Message['args']], range: Range, step?: string) =>
+    problems.push({ code, severity, template, args, message: format({ template, args }), range, step });
   const error = report('error');
   const warning = report('warning');
   const info = report('info');
 
   if (doc.frontmatter?.error) {
-    error('invalid-frontmatter', `frontmatterを読み取れません：${doc.frontmatter.error}`, doc.frontmatter.range);
+    error('invalid-frontmatter', ['Cannot read the frontmatter: {0}', doc.frontmatter.error], doc.frontmatter.range);
   } else {
     const missing = (['name', 'description'] as const).filter((key) => !doc.frontmatter?.[key]);
     if (missing.length) {
-      error('missing-frontmatter', `frontmatterに${missing.join('と')}がありません。`, doc.frontmatter?.range ?? TOP);
+      error('missing-frontmatter', ['The frontmatter is missing: {0}', missing.join(', ')], doc.frontmatter?.range ?? TOP);
     }
   }
 
   if (!doc.steps.length) {
-    error('no-steps', 'ステップがありません。予約見出し以外のH2を書いてください。', TOP);
+    error('no-steps', ['There are no steps. Write an H2 heading that is not reserved.'], TOP);
   }
 
   const titles = new Set<string>();
   for (const step of doc.steps) {
     if (step.title.toLowerCase() === END_ID) {
-      error('reserved-end', '「End」は終了を表すため、ステップの名前に使えません。', step.range);
+      error('reserved-end', ['"{0}" represents the end of the flow and cannot be used as a step name.', step.title], step.range);
     }
     if (titles.has(step.title)) {
-      error('duplicate-step', `ステップ「${step.title}」が重複しています。`, step.range);
+      error('duplicate-step', ['The step "{0}" appears more than once.', step.title], step.range);
     }
     titles.add(step.title);
   }
@@ -39,18 +40,18 @@ export function checkSkill(doc: SkillDocument): Problem[] {
   const names = new Set<string>();
   for (const section of doc.reserved) {
     if (names.has(section.name)) {
-      error('duplicate-reserved', `予約見出し「${section.name}」が重複しています。`, section.range);
+      error('duplicate-reserved', ['The reserved heading "{0}" appears more than once.', section.name], section.range);
     }
     names.add(section.name);
   }
 
   for (const link of doc.brokenLinks) {
-    error('broken-link', `リンク先のステップ「#${link.target}」がありません。`, link.range);
+    error('broken-link', ['The linked step "#{0}" does not exist.', link.target], link.range);
   }
 
   if (doc.steps.length > 1 && !doc.edges.length && !doc.brokenLinks.length) {
     // すべてのステップに同じ警告を並べず、1つにまとめる。
-    warning('no-connectors', 'ステップの進み先が、1つも書かれていません。', doc.steps[0]!.range);
+    warning('no-connectors', ['No step says what comes next.'], doc.steps[0]!.range);
   } else if (doc.steps.length && !doc.brokenLinks.length) {
     // リンク切れがあると到達可否を正しく判定できないため、先にリンクを直してもらう。
     const outgoing = (id: string) => doc.edges.filter((edge) => edge.from === id);
@@ -60,20 +61,20 @@ export function checkSkill(doc: SkillDocument): Problem[] {
     for (const { id, title, range } of doc.steps) {
       const edges = outgoing(id);
       if (!reachable.has(id)) {
-        warning('unreachable-step', `「${title}」には、開始地点からたどり着けません。`, range, id);
+        warning('unreachable-step', ['"{0}" cannot be reached from the start.', title], range, id);
       } else if (!edges.length) {
-        info('undecided-step', `「${title}」の進み先が決まっていません。ここで終わる場合は「終了」につないでください。`, range, id);
+        info('undecided-step', ['"{0}" has no next step. If the flow ends here, link it to [End](#end).', title], range, id);
       } else if (!finishable.has(id)) {
-        warning('no-path-to-end', `「${title}」から終了までたどり着けません。`, range, id);
+        warning('no-path-to-end', ['"{0}" never reaches the end.', title], range, id);
       }
       if (edges.length > 1 && edges.some((edge) => !edge.label)) {
-        info('missing-condition', `「${title}」には、条件の書かれていない進み先があります。「条件 → [行き先](#…)」の形で書いてください。`, range, id);
+        info('missing-condition', ['"{0}" has a next step without a condition. Write it as "condition → [step](#…)".', title], range, id);
       }
     }
   }
 
   if (doc.lineCount >= MAX_LINES) {
-    warning('too-long', `${doc.lineCount}行あります。${MAX_LINES}行未満を目安に、参照資料への分割を検討してください。`, TOP);
+    warning('too-long', ['The file has {0} lines. Aim for fewer than {1} by moving details to reference files.', doc.lineCount, MAX_LINES], TOP);
   }
 
   return problems.sort((a, b) => a.range.start.line - b.range.start.line);

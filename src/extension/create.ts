@@ -6,20 +6,20 @@ const NAME_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 /** Skill名のフォルダーとSKILL.mdを作る。取り消された場合はundefinedを返す。 */
 export async function createSkill(): Promise<vscode.TextDocument | undefined> {
   const name = await vscode.window.showInputBox({
-    title: '新しいSkillを作成',
-    prompt: 'Skillの名前（フォルダーの名前にもなります）',
-    placeHolder: '例：expense-approval',
+    title: vscode.l10n.t('Create a new skill'),
+    prompt: vscode.l10n.t('Skill name (also used as the folder name)'),
+    placeHolder: vscode.l10n.t('Example: {0}', 'expense-approval'),
     validateInput: (value) =>
       NAME_PATTERN.test(value) && value.length <= 64
         ? undefined
-        : '小文字の英数字とハイフンで、64文字以内で入力してください。',
+        : vscode.l10n.t('Use lowercase letters, numbers, and hyphens, up to 64 characters.'),
   });
   if (!name) return undefined;
 
   const [parent] =
     (await vscode.window.showOpenDialog({
-      title: `「${name}」フォルダーを作る場所を選択`,
-      openLabel: 'ここに作成',
+      title: vscode.l10n.t('Select where to create the "{0}" folder', name),
+      openLabel: vscode.l10n.t('Create here'),
       canSelectFiles: false,
       canSelectFolders: true,
       defaultUri: await defaultParent(),
@@ -28,7 +28,7 @@ export async function createSkill(): Promise<vscode.TextDocument | undefined> {
 
   const uri = vscode.Uri.joinPath(parent, name, 'SKILL.md');
   if (await exists(uri)) {
-    void vscode.window.showErrorMessage(`${name}/SKILL.mdはすでにあります。`);
+    void vscode.window.showErrorMessage(vscode.l10n.t('{0} already exists.', `${name}/SKILL.md`));
     return undefined;
   }
   await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(`---\nname: ${name}\ndescription: ""\n---\n`));

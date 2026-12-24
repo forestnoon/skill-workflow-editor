@@ -1,7 +1,7 @@
-import type { Link, List, ListItem, Root, RootContent } from 'mdast';
+import type { Link, List, ListItem, RootContent } from 'mdast';
 import { toString } from 'mdast-util-to-string';
-import { END_TITLE } from './model';
-import { conditionBefore, inlineText, walk, type Section } from './parse';
+import { WORDINGS } from './language';
+import { conditionBefore, inlineText, walk, type Analysis, type Section } from './parse';
 
 export interface Connector {
   item: ListItem;
@@ -13,25 +13,10 @@ export interface Connector {
   conditionRange: { start: number; end: number };
 }
 
-/** 書き加える文言。本文の言語に合わせる。 */
-export interface Wording {
-  /** 進み先のリストの前に置く1行。次にどこへ進むかを見つけやすくし、内容の箇条書きとも区切る。 */
-  lead: string;
-  /** 終了へのリンクの文言。 */
-  end: string;
-}
-
-export function wordingOf(root: Root): Wording {
-  const body = root.children.filter((node) => node.type !== 'yaml');
-  const written = body.find(isLead);
-  const text = body.map((node) => toString(node)).join('\n');
-  const count = (pattern: RegExp) => text.match(pattern)?.length ?? 0;
-  // 日本語の文書にも、コマンドやコードの英字は多く含まれる。
-  const english = count(/[a-z]/gi) > 0 && count(/[\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Han}]/gu) < count(/[a-z]/gi) * 0.1;
-  return {
-    lead: written ? toString(written).trim() : english ? 'Next:' : '次の進み先：',
-    end: english ? 'End' : END_TITLE,
-  };
+/** 進み先のリストの前に置く1行。すでに書かれていれば、その表記に合わせる。 */
+export function leadOf({ root, doc }: Analysis): string {
+  const written = root.children.find((node) => node.type !== 'yaml' && isLead(node));
+  return written ? toString(written).trim() : WORDINGS[doc.language].lead;
 }
 
 /** H2の本文を、自由に書ける「内容」と、末尾に並ぶ「進み先」に分けたもの。位置は文字数で表す。 */

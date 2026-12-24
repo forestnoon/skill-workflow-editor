@@ -1,3 +1,4 @@
+import type { Labels } from './language';
 import type { Box, Point } from './layout';
 import type { Block, Detail, FileReference, Run, Step } from './model';
 import { measure, wrapCode, wrapRuns } from './text';
@@ -10,8 +11,6 @@ const PAD_Y = 14;
 const GAP = 6;
 /** 閉じたカードは流れをたどりやすい幅に、開いたカードは文章を読みやすい幅にする。 */
 const WIDTH = { closed: 280, open: 480 } as const;
-/** 開閉ボタンの文字。印だけでは、押せることが伝わりにくい。 */
-export const TOGGLE_LABEL = { closed: '詳細', open: '閉じる' } as const;
 const TOGGLE_ICON_WIDTH = 24;
 const DEPTH_INDENT = 16;
 /** 資料名の前に置くアイコンの幅。 */
@@ -37,7 +36,8 @@ export interface StepNode extends Box {
   open: boolean;
 }
 
-export function layoutCard(step: Step, open: boolean, notice: string | undefined): StepNode {
+export function layoutCard(step: Step, open: boolean, noticeCode: string | undefined, labels: Labels): StepNode {
+  const notice = noticeCode && labels.notices[noticeCode];
   const files = step.references.filter(({ path }, index, all) => all.findIndex((other) => other.path === path) === index);
   const expandable =
     JSON.stringify(step.content) !== JSON.stringify(step.summary) ||
@@ -45,7 +45,7 @@ export function layoutCard(step: Step, open: boolean, notice: string | undefined
     files.length > MAX_FILES;
   const opened = open && expandable;
   const width = opened ? WIDTH.open : WIDTH.closed;
-  const toggleWidth = TOGGLE_ICON_WIDTH + measure(TOGGLE_LABEL[opened ? 'open' : 'closed'], FONT.body);
+  const toggleWidth = TOGGLE_ICON_WIDTH + measure(opened ? labels.close : labels.open, FONT.body);
   const card = new Painter(PAD_X, PAD_Y, width - PAD_X * 2);
 
   card.lines([{ text: step.title, bold: true }], { size: FONT.step, tone: 'text', reserve: expandable ? toggleWidth : 0 });
@@ -65,7 +65,7 @@ export function layoutCard(step: Step, open: boolean, notice: string | undefined
     card.y += GAP;
     const shown = opened || files.length <= MAX_FILES ? files : files.slice(0, MAX_FILES - 1);
     shown.forEach((file) => card.file(file));
-    if (shown.length < files.length) card.lines([{ text: `ほか${files.length - shown.length}件` }], { tone: 'muted' });
+    if (shown.length < files.length) card.lines([{ text: labels.more(files.length - shown.length) }], { tone: 'muted' });
   }
   if (notice) {
     card.y += GAP;
