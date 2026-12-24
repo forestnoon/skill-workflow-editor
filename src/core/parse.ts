@@ -259,7 +259,13 @@ function isProse({ children }: Paragraph): boolean {
 function toItems(node: RootContent): string[] {
   switch (node.type) {
     case 'list':
-      return node.children.map(inlineText).filter(Boolean);
+      // 入れ子の項目は、親の項目とつながって読めなくならないよう、別の項目に分ける。
+      return node.children.flatMap(({ children }) =>
+        children.flatMap((child) => {
+          if (child.type === 'list') return toItems(child).map((item) => (item.startsWith('– ') ? item : `– ${item}`));
+          return child.type === 'paragraph' ? [inlineText(child)].filter(Boolean) : toItems(child);
+        }),
+      );
     case 'code':
       return node.value.split('\n').filter((line) => line.trim());
     case 'definition':

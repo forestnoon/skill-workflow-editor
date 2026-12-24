@@ -104,6 +104,11 @@ describe('元のSkillとの比較', () => {
   });
 });
 
+it('予約見出しの入れ子の項目を、親とつなげずに分ける', () => {
+  const { reserved } = skill('## Notes\n\n- 規約:\n  - 名前\n  - 形式\n    - 例\n- `x`を\n  使う\n');
+  expect(reserved[0]!.items).toEqual(['規約:', '– 名前', '– 形式', '– 例', 'xを使う']);
+});
+
 describe('チェック', () => {
   it.each([
     ['ステップがない', `${FRONTMATTER}## Overview\n`, ['no-steps']],

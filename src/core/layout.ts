@@ -296,7 +296,7 @@ function referenceLabel({ label, path }: FileReference, width: number): string {
 function panelLines(items: string[], width: number): string[] {
   const shown = items.length > MAX_PANEL_ITEMS ? items.slice(0, MAX_PANEL_ITEMS - 1) : items;
   const lines = shown.flatMap((item) =>
-    wrap(item, width - FONT.panel, FONT.panel, 2).map((line, index) => (index ? `　${line}` : `・${line}`)),
+    wrap(item, width - FONT.panel, FONT.panel, 2).map((line, index) => (index || item.startsWith('– ') ? `　${line}` : `・${line}`)),
   );
   if (shown.length < items.length) lines.push(`ほか${items.length - shown.length}件`);
   return lines;

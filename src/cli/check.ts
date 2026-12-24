@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { END_ID, checkSkill, findMissing, parseSkill, renderSvg } from '../core';
 
@@ -38,6 +38,11 @@ function main(): number {
   });
 
   const problems = checkSkill(doc).map(({ severity, message, range }) => ({ severity, message, line: range.start.line }));
+  const folder = basename(dirname(resolve(file)));
+  if (doc.frontmatter?.name && doc.frontmatter.name !== folder) {
+    const message = `nameの「${doc.frontmatter.name}」とフォルダー名の「${folder}」が違います。読み込まないツールがあるため、揃えてください。`;
+    problems.push({ severity: 'warning', message, line: doc.frontmatter.range.start.line });
+  }
   for (const { path, range } of doc.steps.flatMap((step) => step.references)) {
     if (!existsSync(resolve(dirname(file), path))) {
       problems.push({ severity: 'warning', message: `リンク先の「${path}」がありません。`, line: range.start.line });
