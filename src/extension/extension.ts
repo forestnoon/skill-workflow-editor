@@ -10,7 +10,7 @@ const LANGUAGES = ['markdown', 'skill'];
 
 export function activate(context: vscode.ExtensionContext): void {
   const media = vscode.Uri.joinPath(context.extensionUri, 'media');
-  const diagnostics = vscode.languages.createDiagnosticCollection('markdown-skill-framework');
+  const diagnostics = vscode.languages.createDiagnosticCollection('skill-workflow-editor');
   const previews = new Map<string, SkillPreview>();
   const form = new SkillFormView(media);
 
@@ -89,29 +89,29 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.registerWebviewViewProvider(FORM_VIEW_ID, form, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
-    vscode.commands.registerCommand('markdownSkillFramework.showPreview', async (uri?: unknown) => {
+    vscode.commands.registerCommand('skillWorkflowEditor.showPreview', async (uri?: unknown) => {
       const document = uri instanceof vscode.Uri ? await vscode.workspace.openTextDocument(uri) : await currentDocument();
       if (document) openPreview(document);
     }),
-    vscode.commands.registerCommand('markdownSkillFramework.createSkill', async () => {
+    vscode.commands.registerCommand('skillWorkflowEditor.createSkill', async () => {
       const document = await createSkill();
       if (!document) return;
       await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.One, preview: false });
       openPreview(document);
       await form.show();
     }),
-    vscode.commands.registerCommand('markdownSkillFramework.export', async () => {
+    vscode.commands.registerCommand('skillWorkflowEditor.export', async () => {
       const document = await currentDocument();
       if (document) await exportDocument(document);
     }),
     // 別のMarkdownを開いていても、フォームに表示しているSkillを書き出す。
-    vscode.commands.registerCommand('markdownSkillFramework.exportFromForm', async () => {
+    vscode.commands.registerCommand('skillWorkflowEditor.exportFromForm', async () => {
       const document = form.target ? await vscode.workspace.openTextDocument(form.target) : await currentDocument();
       if (document) await exportDocument(document);
     }),
-    vscode.commands.registerCommand('markdownSkillFramework.zoomIn', zoom(1)),
-    vscode.commands.registerCommand('markdownSkillFramework.zoomOut', zoom(-1)),
-    vscode.commands.registerCommand('markdownSkillFramework.zoomReset', zoom(0)),
+    vscode.commands.registerCommand('skillWorkflowEditor.zoomIn', zoom(1)),
+    vscode.commands.registerCommand('skillWorkflowEditor.zoomOut', zoom(-1)),
+    vscode.commands.registerCommand('skillWorkflowEditor.zoomReset', zoom(0)),
     { dispose: () => previews.forEach((preview) => preview.dispose()) },
   );
   [...vscode.window.visibleTextEditors, vscode.window.activeTextEditor].forEach(followEditor);

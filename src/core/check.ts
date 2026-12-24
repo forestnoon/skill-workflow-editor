@@ -4,7 +4,7 @@ import { END_ID, type Edge, type Problem, type Range, type SkillDocument } from 
 const MAX_LINES = 500;
 const TOP: Range = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
 
-/** SPEC.mdの「チェック項目」のうち、SKILL.md単体で判定できるものを調べる。 */
+/** SPEC.ja.mdの「チェック項目」のうち、SKILL.md単体で判定できるものを調べる。 */
 export function checkSkill(doc: SkillDocument): Problem[] {
   const problems: Problem[] = [];
   const report = (severity: Problem['severity']) => (code: string, [template, ...args]: [string, ...Message['args']], range: Range, step?: string) =>

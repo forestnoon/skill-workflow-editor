@@ -21,7 +21,7 @@ export async function exportDiagram(document: vscode.TextDocument, openPreview: 
   if (!target) return;
 
   try {
-    // 資料やREADMEに載せることを想定し、エディタのテーマと表示言語にかかわらず、明るい配色とSkillの本文の言語で書き出す。
+    // 資料やREADMEに載せることを想定し、エディタのテーマにかかわらず、明るい配色で書き出す。
     const svg = renderSvg(doc, { theme: 'light', open: full ? 'all' : undefined });
     const content = format === 'svg' ? new TextEncoder().encode(`${svg}\n`) : await openPreview().toPng(svg);
     await vscode.workspace.fs.writeFile(target, content);

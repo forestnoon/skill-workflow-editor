@@ -53,7 +53,7 @@ export class SkillPreview {
     this.uri = document.uri;
     const folder = vscode.workspace.asRelativePath(document.uri, false).split('/').at(-2);
     this.panel = vscode.window.createWebviewPanel(
-      'markdownSkillFramework.preview',
+      'skillWorkflowEditor.preview',
       vscode.l10n.t('Workflow: {0}', folder ?? document.fileName.split(/[\\/]/).at(-1)!),
       { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
       { enableScripts: true, localResourceRoots: [media] },

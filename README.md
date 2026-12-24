@@ -1,81 +1,92 @@
-# Markdown Skill Framework
+# Skill Workflow Editor
 
-SKILL.mdをフォームで組み立て、誰でも読めるワークフロー図として表示するVS Code拡張機能（プロトタイプ）。
+[日本語](README.ja.md)
 
-AIに任せる業務の手順書（Skill）は、作り込まれているほど、使う人には中身が分かりにくい。流れを図にして、導入する前に何をするSkillかを把握できるようにし、読みやすいSkillを作りやすくする。業務の手順そのものを見直す材料にもなる。
+Build SKILL.md files with a form, and see them as workflow diagrams that anyone can read. A VS Code extension (preview).
 
-記法は[SPEC.md](SPEC.md)に定める。正本は常にMarkdownで、図はそこから生成する。
+![A skill open in VS Code, with the form on the left and the workflow diagram on the right](images/editor.png)
 
-ボタンや項目名、図の中の「Start」などの短い言葉は、いつも英語で表示する。使い方の説明とメッセージは、VS Codeの表示言語が日本語なら日本語に、それ以外なら英語になる。Skillの本文は、どの言語でも書ける。
+The more elaborate a skill is, the harder it is for the people who use it to know what it does. This extension draws its flow, so you can understand a skill before you adopt it and write skills that others can follow. The diagram is also a good starting point for rethinking the process itself.
 
-## 使い方
+- **Your Markdown stays the source.** The diagram is generated from it, and the form changes only the part you edit.
+- **No custom syntax.** A step is a heading, and a line is an ordinary link. The notation is described in [SPEC.md](SPEC.md).
 
-### フォームで組み立てる
+Buttons and labels are always in English. Hints and messages are in Japanese when VS Code is set to Japanese, and in English otherwise. Skills can be written in any language.
 
-画面左端のSkillアイコンを押すと、サイドバーの「Skill Editor」に、Skillの構成と入力フォームが表示される。SKILL.mdを開いていなければ、「Create a new skill」から始められる。
+## Install
 
-- 一覧の「+」で、前提条件（Prerequisites）やステップなどを加える。ステップは、選んでいるステップの次に加わる。
-- ステップの下には、内容に書いたH3が並ぶ。押すと、内容の中のその場所へ移る。
-- 「Basics」の「+ Add a field」で、`license`など、frontmatterのほかの項目を加える。
-- frontmatterの内容は、図の先頭の「Basics」にすべて表示される。
-- 一覧の項目か図のカードを選ぶと、その内容をフォームで編集できる。
-- 図のカード右上の「Details」を押すと、カードを開いて中身をすべて表示する。図の右上の「Open all」では、まとめて開閉できる。
-- 図は、`Ctrl`+`+`と`Ctrl`+`-`、タッチパッドでつまむ操作、`Ctrl`を押しながらのホイールで拡大・縮小できる。`Ctrl`+`0`か、図の上の「％」を押すと元の大きさに戻る（macOSでは、キーは`Cmd`を使う）。
-- カードかフォームの資料名を押すと、そのファイルをエディタで開く。
-- 入力した内容はMarkdownと図に反映される。ファイルへの保存は「Save」ボタンで行う。
+1. Download the `.vsix` file from [Releases](https://github.com/forestnoon/skill-workflow-editor/releases).
+2. In VS Code, run `Extensions: Install from VSIX...` from the Command Palette and choose the file.
 
-フォームが書き換えるのは、編集した項目だけである。ステップの名前を変えると、そのステップへのリンクも張り替える。反映するとMarkdownの構造が崩れる入力は、書き込まずに欄の下で理由を示す。
+## Usage
 
-ステップ同士のつながりは、「Next steps」で決める。
+### Build a skill with the form
 
-- 決めるまでは、どこにもつながらない。図のカードには「Next step not decided」と表示される。
-- 「+ Add a next step」で、次に進むステップを選ぶ。ここで終わるときは「End」を選ぶ。
-- 進み先を2つ以上にすると、それぞれに条件を書く欄が出る。Markdownには`条件 → [行き先](#行き先)`と書かれる。
-- 加えたばかりのステップは、どこからもつながっていない。前のステップの「Next steps」で選ぶ。
+Select the workflow icon in the Activity Bar to open the Skill Editor, which shows the structure of the skill and a form. If no SKILL.md is open, start with **Create a new skill**.
 
-進み先が1つも書かれていないSkillでは、図の上に「Connect from top to bottom」ボタンが出る。押すと、書かれた順に進むリンクをMarkdownに書き加える。
+- Select **+** in the outline to add prerequisites, steps, and so on. A new step goes after the selected one.
+- The H3 headings in a step are listed below it. Select one to jump to it in the content.
+- Under **Basics**, use **+ Add a field** to add other frontmatter fields, such as `license`. The diagram shows all of them at the top.
+- Select an item in the outline or a card in the diagram to edit it in the form.
+- Select **Details** on a card to open it and see everything in it. **Open all** opens every card at once.
+- Zoom with `Ctrl`+`+` and `Ctrl`+`-`, by pinching on a touchpad, or with `Ctrl` and the mouse wheel. `Ctrl`+`0` or the percentage above the diagram resets the zoom. On macOS, use `Cmd` for the keys.
+- Select a file name on a card or in the form to open that file in the editor.
+- Your changes appear in the Markdown and the diagram right away. Select **Save** to write them to the file.
 
-### コマンド
+Renaming a step also updates the links to it. If a change would break the structure of the Markdown, it is not applied, and the reason appears below the field.
 
-コマンドパレットからは、次の操作ができる。
+Use **Next steps** to connect steps.
 
-| コマンド | 内容 |
+- Until you choose a next step, the step leads nowhere, and its card says "Next step not decided".
+- Use **+ Add a next step** to choose what comes next. Choose **End** if the flow ends there.
+- With two or more next steps, each one gets a field for its condition. The Markdown becomes `condition → [Target](#target)`.
+- Nothing leads to a newly added step yet. Choose it under **Next steps** of an earlier step.
+
+If a skill has no next steps at all, a **Connect from top to bottom** button appears above the diagram. It adds links that follow the order of the steps.
+
+### Commands
+
+| Command | What it does |
 |---|---|
-| `Skill: Create a New Skill` | フォルダーとSKILL.mdを作り、フォームと図を開く |
-| `Skill: Open Workflow Diagram Preview` | 図を横に表示し、編集に合わせて更新する |
-| `Skill: Export Workflow Diagram` | 図をPNGかSVGのファイルに保存する |
+| `Skill: Create a New Skill` | Creates a folder with a SKILL.md, and opens the form and the diagram |
+| `Skill: Open Workflow Diagram Preview` | Shows the diagram to the side and updates it as you edit |
+| `Skill: Export Workflow Diagram` | Saves the diagram as a PNG or SVG file |
 
-プレビューはSKILL.mdの右上のボタンから、書き出しは図の右上の「Export」ボタンとSkill Editorの上のアイコンからも実行できる。
+You can also open the preview with the button at the top right of a SKILL.md, and export with the **Export** button above the diagram or the icon above the Skill Editor.
 
-書き出すときは、載せる中身とファイルの形式を選ぶ。プレビューでのカードの開閉は影響しない。
+### Export the diagram
 
-- **Full text**（全文）：カードをすべて開き、ステップに書かれた内容を省かずに載せる。
-- **Summary**（省略）：流れをひと目で見渡せるよう、ステップの詳細を隠す。続きがあるカードには「…」が付く。
+![A workflow diagram exported as PNG](images/diagram.png)
 
-書き出す図は、エディタのテーマにかかわらず明るい配色になる。PNGは、通常は2倍の解像度になる。
+Choose what to include and the file format. Which cards are open in the preview makes no difference.
 
-## 既存のSkillを書き直す
+- **Full text** opens every card and leaves nothing out.
+- **Summary** hides the details, so the flow is visible at a glance. Cards with more to show are marked with "…".
 
-この記法で書かれていないSkillは、開いても流れのある図にならない。[skills/convert-skill-to-workflow](skills/convert-skill-to-workflow/SKILL.md)は、既存のSkillをAIに書き直させるためのSkillである。
+Exported diagrams always use light colors. PNG files normally have twice the resolution.
 
-1. このリポジトリの`skills/convert-skill-to-workflow`フォルダーを、使っているAIツールのSkill置き場（Claude Codeなら`~/.claude/skills/`）にコピーする。
-2. 「このSkillをワークフロー図にしたい」のように、対象のSKILL.mdを添えて頼む。
+## Convert an existing skill
 
-元のファイルは変えず、複製したほうを書き直す。知識や決まりごとが中心で順番のないSkillは、書き直さずに理由を伝える。AIが意味を変えていないとは限らないため、使う前に元の文章と見比べる。
+A skill that does not use this notation will not show a useful flow. [skills/convert-skill-to-workflow](skills/convert-skill-to-workflow/SKILL.md) is a skill that has an AI rewrite it for you. Its instructions are written in Japanese.
 
-書き直した結果は、図の形と文章の両方で確かめられる。Node.jsが入っていれば、AIが検査用のスクリプトも実行する。このスクリプトは単体でも使える。
+1. Copy the `skills/convert-skill-to-workflow` folder from this repository to where your AI tool keeps its skills (`~/.claude/skills/` for Claude Code).
+2. Give the AI your SKILL.md and ask for something like "Turn this skill into a workflow diagram".
+
+It rewrites a copy and leaves the original as it is. If a skill is mainly knowledge or rules with no order, it explains why instead of rewriting it. An AI may change the meaning, so compare the result with the original before you use it.
+
+If you have Node.js, the AI also runs a check script. You can use the script by itself, too.
 
 ```sh
-node skills/convert-skill-to-workflow/scripts/check.cjs SKILL.md --original 元のSKILL.md --svg flow.svg
+node skills/convert-skill-to-workflow/scripts/check.cjs SKILL.md --original original-SKILL.md --svg flow.svg
 ```
 
-記法の問題と流れを表示し、`--original`を付けると、元のSkillから消えたコードとリンクも示す。エラーか警告があれば終了コードは1になる。
+It prints the flow and any problems with the notation. With `--original`, it also lists code and links that are missing from the rewritten file. The exit code is 1 if there are errors or warnings.
 
-## ページ内リンクに黄色の波線が出る場合
+## Yellow squiggles under in-page links
 
-VS CodeはSKILL.mdを専用の言語「skill」として扱い、`#見出し`へのリンクをファイル名とみなして「File '#…' not found」と警告することがある。図の表示には影響しない。
+VS Code treats SKILL.md as a language of its own, "skill", and may mistake links to headings for file names and warn that `File '#…' not found`. This does not affect the diagram.
 
-警告を消したい場合は、ワークスペースの`.vscode/settings.json`でSKILL.mdを通常のMarkdownとして扱う。ただし、VS CodeのSkill向けの検査や補完は使えなくなる。
+To hide the warnings, treat SKILL.md as ordinary Markdown in `.vscode/settings.json`. VS Code's own checks and completions for skills will then no longer work.
 
 ```json
 {
@@ -85,7 +96,7 @@ VS CodeはSKILL.mdを専用の言語「skill」として扱い、`#見出し`へ
 }
 ```
 
-## 開発
+## Development
 
 ```sh
 npm install
@@ -94,10 +105,10 @@ npm test
 npm run typecheck
 ```
 
-`skills/convert-skill-to-workflow/scripts/check.cjs`は、`npm run build`で作られるファイルである。フォルダーをコピーするだけで使えるように、コミットに含める。`src/core`か`src/cli`を変えたときは、ビルドし直したものを一緒にコミットする。
+Open this folder in VS Code and press F5 to start a window with the extension loaded.
 
-VS Codeでこのフォルダを開いてF5を押すと、拡張機能を読み込んだウィンドウが起動する。
+`npm run build` also generates `check.cjs` and `THIRD_PARTY_NOTICES.txt` in `skills/convert-skill-to-workflow/scripts`. They are committed so that the skill works by copying its folder. When you change `src/core` or `src/cli`, commit the rebuilt files as well.
 
-## ライセンス
+## License
 
 [MIT License](LICENSE)

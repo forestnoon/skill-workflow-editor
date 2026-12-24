@@ -1,8 +1,13 @@
 {
-  "name": "markdown-skill-framework",
-  "displayName": "Markdown Skill Framework",
+  "name": "skill-workflow-editor",
+  "displayName": "Skill Workflow Editor",
   "description": "%description%",
   "version": "0.1.0",
+  "publisher": "forestnoon",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/forestnoon/skill-workflow-editor.git"
+  },
   "license": "MIT",
   "private": true,
   "engines": {
@@ -35,16 +40,16 @@
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "markdownSkillFramework",
+          "id": "skillWorkflowEditor",
           "title": "%editor%",
           "icon": "media/icon.svg"
         }
       ]
     },
     "views": {
-      "markdownSkillFramework": [
+      "skillWorkflowEditor": [
         {
-          "id": "markdownSkillFramework.form",
+          "id": "skillWorkflowEditor.form",
           "type": "webview",
           "name": "%editor%"
         }
@@ -52,138 +57,138 @@
     },
     "commands": [
       {
-        "command": "markdownSkillFramework.createSkill",
+        "command": "skillWorkflowEditor.createSkill",
         "title": "%createSkill%",
         "category": "Skill",
         "icon": "$(new-file)"
       },
       {
-        "command": "markdownSkillFramework.showPreview",
+        "command": "skillWorkflowEditor.showPreview",
         "title": "%showPreview%",
         "category": "Skill",
         "icon": "$(type-hierarchy-sub)"
       },
       {
-        "command": "markdownSkillFramework.export",
+        "command": "skillWorkflowEditor.export",
         "title": "%export%",
         "category": "Skill",
         "icon": "$(export)"
       },
       {
-        "command": "markdownSkillFramework.exportFromForm",
+        "command": "skillWorkflowEditor.exportFromForm",
         "title": "%export%",
         "category": "Skill",
         "icon": "$(export)"
       },
       {
-        "command": "markdownSkillFramework.zoomIn",
+        "command": "skillWorkflowEditor.zoomIn",
         "title": "%zoomIn%",
         "category": "Skill"
       },
       {
-        "command": "markdownSkillFramework.zoomOut",
+        "command": "skillWorkflowEditor.zoomOut",
         "title": "%zoomOut%",
         "category": "Skill"
       },
       {
-        "command": "markdownSkillFramework.zoomReset",
+        "command": "skillWorkflowEditor.zoomReset",
         "title": "%zoomReset%",
         "category": "Skill"
       }
     ],
     "keybindings": [
       {
-        "command": "markdownSkillFramework.zoomIn",
+        "command": "skillWorkflowEditor.zoomIn",
         "key": "ctrl+=",
         "mac": "cmd+=",
-        "when": "activeWebviewPanelId == 'markdownSkillFramework.preview' && !panelFocus"
+        "when": "activeWebviewPanelId == 'skillWorkflowEditor.preview' && !panelFocus"
       },
       {
-        "command": "markdownSkillFramework.zoomIn",
+        "command": "skillWorkflowEditor.zoomIn",
         "key": "ctrl+shift+=",
         "mac": "cmd+shift+=",
-        "when": "activeWebviewPanelId == 'markdownSkillFramework.preview' && !panelFocus"
+        "when": "activeWebviewPanelId == 'skillWorkflowEditor.preview' && !panelFocus"
       },
       {
-        "command": "markdownSkillFramework.zoomIn",
+        "command": "skillWorkflowEditor.zoomIn",
         "key": "ctrl+numpad_add",
         "mac": "cmd+numpad_add",
-        "when": "activeWebviewPanelId == 'markdownSkillFramework.preview' && !panelFocus"
+        "when": "activeWebviewPanelId == 'skillWorkflowEditor.preview' && !panelFocus"
       },
       {
-        "command": "markdownSkillFramework.zoomOut",
+        "command": "skillWorkflowEditor.zoomOut",
         "key": "ctrl+-",
         "mac": "cmd+-",
-        "when": "activeWebviewPanelId == 'markdownSkillFramework.preview' && !panelFocus"
+        "when": "activeWebviewPanelId == 'skillWorkflowEditor.preview' && !panelFocus"
       },
       {
-        "command": "markdownSkillFramework.zoomOut",
+        "command": "skillWorkflowEditor.zoomOut",
         "key": "ctrl+shift+-",
         "mac": "cmd+shift+-",
-        "when": "activeWebviewPanelId == 'markdownSkillFramework.preview' && !panelFocus"
+        "when": "activeWebviewPanelId == 'skillWorkflowEditor.preview' && !panelFocus"
       },
       {
-        "command": "markdownSkillFramework.zoomOut",
+        "command": "skillWorkflowEditor.zoomOut",
         "key": "ctrl+numpad_subtract",
         "mac": "cmd+numpad_subtract",
-        "when": "activeWebviewPanelId == 'markdownSkillFramework.preview' && !panelFocus"
+        "when": "activeWebviewPanelId == 'skillWorkflowEditor.preview' && !panelFocus"
       },
       {
-        "command": "markdownSkillFramework.zoomReset",
+        "command": "skillWorkflowEditor.zoomReset",
         "key": "ctrl+0",
         "mac": "cmd+0",
-        "when": "activeWebviewPanelId == 'markdownSkillFramework.preview' && !panelFocus"
+        "when": "activeWebviewPanelId == 'skillWorkflowEditor.preview' && !panelFocus"
       },
       {
-        "command": "markdownSkillFramework.zoomReset",
+        "command": "skillWorkflowEditor.zoomReset",
         "key": "ctrl+numpad0",
         "mac": "cmd+numpad0",
-        "when": "activeWebviewPanelId == 'markdownSkillFramework.preview' && !panelFocus"
+        "when": "activeWebviewPanelId == 'skillWorkflowEditor.preview' && !panelFocus"
       }
     ],
     "menus": {
       "commandPalette": [
         {
-          "command": "markdownSkillFramework.showPreview",
+          "command": "skillWorkflowEditor.showPreview",
           "when": "editorLangId == markdown || editorLangId == skill"
         },
         {
-          "command": "markdownSkillFramework.export",
-          "when": "editorLangId == markdown || editorLangId == skill || activeWebviewPanelId == 'markdownSkillFramework.preview'"
+          "command": "skillWorkflowEditor.export",
+          "when": "editorLangId == markdown || editorLangId == skill || activeWebviewPanelId == 'skillWorkflowEditor.preview'"
         },
         {
-          "command": "markdownSkillFramework.exportFromForm",
+          "command": "skillWorkflowEditor.exportFromForm",
           "when": "false"
         },
         {
-          "command": "markdownSkillFramework.zoomIn",
-          "when": "activeWebviewPanelId == 'markdownSkillFramework.preview'"
+          "command": "skillWorkflowEditor.zoomIn",
+          "when": "activeWebviewPanelId == 'skillWorkflowEditor.preview'"
         },
         {
-          "command": "markdownSkillFramework.zoomOut",
-          "when": "activeWebviewPanelId == 'markdownSkillFramework.preview'"
+          "command": "skillWorkflowEditor.zoomOut",
+          "when": "activeWebviewPanelId == 'skillWorkflowEditor.preview'"
         },
         {
-          "command": "markdownSkillFramework.zoomReset",
-          "when": "activeWebviewPanelId == 'markdownSkillFramework.preview'"
+          "command": "skillWorkflowEditor.zoomReset",
+          "when": "activeWebviewPanelId == 'skillWorkflowEditor.preview'"
         }
       ],
       "editor/title": [
         {
-          "command": "markdownSkillFramework.showPreview",
+          "command": "skillWorkflowEditor.showPreview",
           "when": "resourceFilename == SKILL.md",
           "group": "navigation"
         }
       ],
       "view/title": [
         {
-          "command": "markdownSkillFramework.exportFromForm",
-          "when": "view == markdownSkillFramework.form",
+          "command": "skillWorkflowEditor.exportFromForm",
+          "when": "view == skillWorkflowEditor.form",
           "group": "navigation@1"
         },
         {
-          "command": "markdownSkillFramework.createSkill",
-          "when": "view == markdownSkillFramework.form",
+          "command": "skillWorkflowEditor.createSkill",
+          "when": "view == skillWorkflowEditor.form",
           "group": "navigation@2"
         }
       ]

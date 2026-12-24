@@ -1,198 +1,199 @@
-# markdown-skill-framework 記法 v0.1（ドラフト）
+# Skill Workflow Editor notation v0.1 (draft)
 
-SKILL.mdをワークフロー図として表示するための書き方を定める。
+[日本語](SPEC.ja.md)
 
-## 30秒でわかる記法
+How to write a SKILL.md file so that it can be shown as a workflow diagram.
 
-1. H2を書くと、ステップのカードになる。
-2. 次に進む先は、ステップの最後の`次の進み先：`の下に、`[ステップの名前](#ステップの名前)`のようにページ内リンクで書く。書いていない線は図に出ない。
-3. 進む先が分かれるときは、`条件 → [ステップの名前](#ステップの名前)`を並べる。
-4. 終わるときは、`[終了](#end)`と書く。
-5. `Overview`、`Notes`、`Examples`、`References`の4つのH2は、ステップにならない。
+## The notation in 30 seconds
 
-使うのは通常のMarkdownだけで、独自の構文はない。
+1. Each H2 heading becomes a step card.
+2. At the end of a step, write `Next:` and, below it, an in-page link to the step that comes next: `[Step name](#step-name)`. Lines you do not write are not drawn.
+3. When the flow branches, list one `condition → [Step name](#step-name)` per branch.
+4. To finish, write `[End](#end)`.
+5. Four H2 headings are not steps: `Overview`, `Notes`, `Examples`, and `References`.
 
-## 書き方の例
+It is all ordinary Markdown. There is no custom syntax.
+
+## Example
 
 ````markdown
 ---
 name: expense-approval
-description: 経費申請書を確認し、必要に応じて上長の承認を得てから台帳に登録する。経費申請の処理を依頼されたときに使う。
+description: Check expense claims, get a manager's approval when needed, and record them in the ledger. Use when asked to process an expense claim.
 ---
 
-# 経費申請の処理
+# Process an expense claim
 
 ## Overview
 
-- 申請書のPDFが手元にあること
+- You have the expense claim as a PDF
 
-## 申請書を読み取る
+## Read the claim
 
-金額、申請者、用途を抜き出す。
+Extract the amount, the claimant, and the purpose.
 
-次の進み先：
+Next:
 
-- [内容を確認する](#内容を確認する)
+- [Check the claim](#check-the-claim)
 
-## 内容を確認する
+## Check the claim
 
-[経費規程](references/policy.md)と照らし合わせる。
+Compare the claim with the [expense policy](references/policy.md).
 
-次の進み先：
+Next:
 
-- 不備がある → [差し戻す](#差し戻す)
-- 不備がなく、10万円以上 → [上長承認を依頼する](#上長承認を依頼する)
-- 不備がなく、10万円未満 → [台帳に登録する](#台帳に登録する)
+- Something is wrong → [Return the claim](#return-the-claim)
+- No problems, $1,000 or more → [Request approval](#request-approval)
+- No problems, under $1,000 → [Record the claim](#record-the-claim)
 
-## 上長承認を依頼する
+## Request approval
 
-申請内容の要約を添えて、上長に承認を依頼する。
+Send the manager a summary of the claim and ask for approval.
 
-次の進み先：
+Next:
 
-- 承認された → [台帳に登録する](#台帳に登録する)
-- 却下された → [差し戻す](#差し戻す)
+- Approved → [Record the claim](#record-the-claim)
+- Rejected → [Return the claim](#return-the-claim)
 
-## 台帳に登録する
+## Record the claim
 
-台帳に記録し、申請者に完了を知らせる。
+Record the claim in the ledger and tell the claimant that it is done.
 
-次の進み先：
+Next:
 
-- 登録が完了した → [終了](#end)
+- Recorded → [End](#end)
 
-## 差し戻す
+## Return the claim
 
-理由を添えて申請者に返す。
+Return the claim to the claimant with the reason.
 
-次の進み先：
+Next:
 
-- 再提出された → [申請書を読み取る](#申請書を読み取る)
-- 取り下げられた → [終了](#end)
+- Resubmitted → [Read the claim](#read-the-claim)
+- Withdrawn → [End](#end)
 
 ## Notes
 
-- 金額を推測で補わない。読み取れない場合は不備として扱う。
+- Never guess an amount. If it cannot be read, treat the claim as having a problem.
 
 ## Examples
 
-入力：タクシー代 3,200円の申請書
-結果：上長承認を経ずに台帳へ登録する
+Input: a claim for a $32 taxi ride
+Result: recorded in the ledger without a manager's approval
 
 ## References
 
-- [経費規程](references/policy.md)
+- [Expense policy](references/policy.md)
 ````
 
-この例は、次の流れとして表示される。
+This example is shown as the following flow.
 
 ```mermaid
 flowchart TD
-    A[申請書を読み取る] --> B[内容を確認する]
-    B -->|不備がある| E[差し戻す]
-    B -->|不備がなく、10万円以上| C[上長承認を依頼する]
-    B -->|不備がなく、10万円未満| D[台帳に登録する]
-    C -->|承認された| D
-    C -->|却下された| E
-    D -->|登録が完了した| Z([終了])
-    E -->|再提出された| A
-    E -->|取り下げられた| Z
+    A[Read the claim] --> B[Check the claim]
+    B -->|Something is wrong| E[Return the claim]
+    B -->|"No problems, $1,000 or more"| C[Request approval]
+    B -->|"No problems, under $1,000"| D[Record the claim]
+    C -->|Approved| D
+    C -->|Rejected| E
+    D -->|Recorded| Z([End])
+    E -->|Resubmitted| A
+    E -->|Withdrawn| Z
 ```
 
-## 規則
+## Rules
 
-### 文書全体
+### The whole file
 
-- frontmatterは[Agent Skillsの仕様](https://agentskills.io/specification)に従う。この書き方のために加える項目はない。
-- frontmatterの項目は、図の先頭の「Basics」に、省かずにすべて表示する。
-- 仕様にない項目も書けるが、claude.aiへのアップロードなど、受け付けられない場合がある。
-- H1は図のタイトルになる。H1がなければ、frontmatterの`name`を使う。
-- コードブロック内の見出しとリンクは、図に反映しない。
+- The frontmatter follows the [Agent Skills specification](https://agentskills.io/specification). This notation adds no fields of its own.
+- Every frontmatter field is shown in full under "Basics" at the top of the diagram.
+- You can add fields that are not in the specification, but some places, such as uploads to claude.ai, may reject them.
+- The H1 heading is the title of the diagram. Without one, the `name` in the frontmatter is used.
+- Headings and links inside code blocks are ignored.
 
-### 予約見出し
+### Reserved headings
 
-次の4つのH2は、ステップではなく決まった役割を持つ。
+These four H2 headings have a fixed role and are not steps.
 
-| 見出し | 書く内容 | 図での表示 |
+| Heading | What to write | In the diagram |
 |---|---|---|
-| `Overview` | 前提条件 | `Prerequisites`の枠（図の前） |
-| `Notes` | Skill全体に関わる注意事項 | `Notes`の枠（図の後） |
-| `Examples` | 入力と結果の例 | `Examples`の枠（図の後） |
-| `References` | 参照資料の一覧 | `References`の枠（図の後） |
+| `Overview` | What must be in place before starting | A `Prerequisites` box above the flow |
+| `Notes` | Notes about the whole skill | A `Notes` box below the flow |
+| `Examples` | Sample inputs and results | An `Examples` box below the flow |
+| `References` | A list of reference files | A `References` box below the flow |
 
-- すべて省略できる。書くことがなければ置かない。
-- 使えるのは、それぞれ1回までとする。
-- 大文字と小文字は区別しない。
-- 置く場所は自由だが、`Overview`は先頭、残りは末尾を推奨する。
-- 特定のステップだけに関わる注意事項や例は、そのステップの本文に書く。
+- All of them are optional. Leave out the ones you have nothing to write for.
+- Use each one only once.
+- Upper and lower case are treated the same.
+- They can go anywhere, but put `Overview` first and the others last if you can.
+- Notes and examples about a single step belong in that step.
 
-### ステップ
+### Steps
 
-- 予約見出し以外のH2は、すべてステップになる。
-- 最初に書かれたステップを開始地点とする。
-- 見出しは「内容を確認する」のように、何をするかが分かる名前にし、重複を避ける。
-- 使う資料や対象が違うだけで、することが同じ作業は、1つのステップにまとめる。流れが変わるところだけを分ける。
-- 分岐も戻りもない一本道が長く続くときは、章や段階ごとに1つのステップにまとめ、細かい見出しはH3で書く。カードは10枚くらいまでを目安にする。
-- 本文は、何をするかが分かる1文で始める。閉じたカードには、最初の段落とH3の名前が表示される。
-- 本文の書き方は自由とする。細かい手順を定めず、AIの判断に任せる書き方でもよい。
-- H3は、ステップのカードの中に入れ子のカードとして表示する。順番を表すとは限らないため、H3同士は線でつながない。H4以下は、その中の小見出しになる。
-- カードを開くと、太字、箇条書き、コードブロックなどを、書式を保ってすべて表示する。
+- Every H2 heading that is not reserved is a step.
+- The first step in the file is where the flow starts.
+- Give each step a unique name that says what to do, such as "Check the claim".
+- If only the material or the target differs and the work is the same, keep it as one step. Split steps only where the flow changes.
+- If a long stretch has no branches or loops, make each chapter or phase one step, and write the details under H3 headings. Aim for about ten cards at most.
+- Start each step with one sentence that says what to do. A closed card shows the first paragraph and the names of the H3 headings.
+- Write the rest however you like. You can leave the details to the AI instead of prescribing them.
+- H3 headings are shown as cards nested inside the step card. They do not always describe an order, so no lines are drawn between them. H4 and deeper headings are subheadings within them.
+- An open card shows everything, with formatting such as bold text, lists, and code blocks.
 
-### コネクタ
+### Connectors
 
-| ステップの書き方 | つながる先 |
+| In the step | Leads to |
 |---|---|
-| ページ内リンクがある | リンク先のステップ |
-| `#end`へのリンクがある | 終了 |
-| どちらもない | どこにもつながらない（進み先が未定） |
+| An in-page link | The linked step |
+| A link to `#end` | The end |
+| Neither | Nothing (the next step is not decided) |
 
-- 図に出る線は、Markdownに書かれたリンクだけである。書いた順番からは推測しない。ただし、最初のステップには「Start」から線が引かれる。
-- ステップへのページ内リンクは、書いた場所にかかわらずコネクタになる。つなぎたくない場合は、リンクにせず文章で書く。
-- リンクの文言は行き先の名前にする。終了は`[終了](#end)`と書く（`[End](#end)`も同じ）。
-- 条件は、同じ行のリンクの前に`条件 → [行き先](#行き先)`の形で書く。図では線の文言になる。矢印は`->`でもよい。
-- 進む先が2つ以上あるときは、それぞれに条件を書く。1つだけなら省略できる。
-- 矢印がなく、リンクの文言が行き先の名前と違う場合は、その文言を条件とみなす。例：`[不備がある](#差し戻す)`。文章だけを読むと行き先が分からないため、新しく書くときは使わない。
-- 進み先は、ステップの最後に`次の進み先：`（英語の文書では`Next:`）という行を置き、その下に箇条書きで並べる。この行があると、次に進む先をすぐ見つけられ、内容の箇条書きとも混ざらない。
-- この行がなくても、直前が箇条書きでなければ、進み先として同じように読み取る。
-- 前のステップへのリンクは、やり直しを表す。
-- 予約見出し、H1、H3以下の見出しへのリンクと、予約見出しの中に書いたリンクは、コネクタにならない。
-- リンク先の表記は、GitHubが見出しから生成するアンカーに合わせる（英字は小文字、空白は`-`、多くの記号は削除）。
-- `End`という名前のステップは、`#end`と区別できないため作らない。
+- The only lines drawn are the links written in the Markdown. The order of the steps is never used to guess them. The one exception is the line from "Start" to the first step.
+- An in-page link to a step becomes a connector wherever it is written. If you do not want a line, mention the step in plain text instead.
+- Use the name of the target as the link text. Write the end as `[End](#end)`. Japanese files can also use `[終了](#end)`.
+- Write a condition before the link on the same line: `condition → [Target](#target)`. It becomes the label of the line. `->` also works as the arrow.
+- When there are two or more next steps, give each one a condition. A single next step does not need one.
+- If there is no arrow and the link text differs from the name of the target, the link text is read as the condition, as in `[Something is wrong](#return-the-claim)`. Avoid this in new files, because the text alone does not say where it leads.
+- Put next steps at the end of the step, as a bulleted list below a line that says `Next:` (`次の進み先：` in Japanese files). The line makes them easy to find and keeps them apart from lists in the content.
+- Next steps are read the same way without that line, as long as they do not directly follow another bulleted list.
+- A link to an earlier step means going back to redo it.
+- Links to reserved headings, H1, or H3 and deeper headings, and links written under reserved headings, are not connectors.
+- Link targets follow the anchors GitHub generates from headings: letters become lowercase, spaces become `-`, and most symbols are removed.
+- Do not name a step `End`, because it cannot be told apart from `#end`.
 
-### 参照資料
+### Reference files
 
-- ステップの本文でファイルにリンクすると、そのステップが使う資料として表示する。
-- パスは、SKILL.mdのあるフォルダーからの相対パスで書く。例：`[examples/faq.md](examples/faq.md)`。先頭の`./`は付けても付けなくても同じ資料として扱う。
-- どのファイルを読むのかが文章からも分かるよう、リンクの文言はパスか、一目で分かる資料名にする。
-- 中身を読ませる資料には`参照：`、実行させるスクリプトには`実行：`を前に付けて区別する。
-- 複数のステップで使う資料や、全体の資料は`References`にまとめる。
-- 参照はSKILL.mdから1階層までとする。参照先のファイルから、さらに別のファイルを参照させない。
+- A link to a file in a step is shown as a file used by that step.
+- Write paths relative to the folder that contains SKILL.md, such as `[examples/faq.md](examples/faq.md)`. A leading `./` makes no difference.
+- Use the path or a clear name as the link text, so that the text alone says which file to read.
+- Put `Read: ` before files to be read and `Run: ` before scripts to be run.
+- List files used by several steps, or by the whole skill, under `References`.
+- Keep references one level deep from SKILL.md. Do not make a reference file refer to further files.
 
-## チェック項目
+## Checks
 
-| 種別 | 内容 |
+| Severity | Problem |
 |---|---|
-| エラー | ステップが1つもない |
-| エラー | リンク先のステップが存在しない |
-| エラー | ステップの見出しが重複している、または`End`である |
-| エラー | 予約見出しが重複している |
-| エラー | frontmatterに`name`または`description`がない |
-| 警告 | 進み先が1つも書かれていない（ステップが2つ以上ある場合） |
-| 警告 | 開始地点からたどり着けないステップがある |
-| 警告 | 終了までたどり着けないステップがある |
-| 警告 | SKILL.mdが500行以上ある |
-| 警告 | 参照が2階層以上になっている |
-| 警告 | リンク先の参照資料が存在しない |
-| 警告 | frontmatterの`name`とフォルダー名が違う |
-| 注意 | 進み先が決まっていないステップがある |
-| 注意 | 進み先が2つ以上あるのに、条件が書かれていない |
+| Error | There are no steps |
+| Error | A linked step does not exist |
+| Error | A step name is duplicated, or is `End` |
+| Error | A reserved heading is duplicated |
+| Error | `name` or `description` is missing from the frontmatter |
+| Warning | No next steps are written at all, although there are two or more steps |
+| Warning | A step cannot be reached from the start |
+| Warning | A step never reaches the end |
+| Warning | SKILL.md has 500 lines or more |
+| Warning | A linked reference file does not exist (check command only) |
+| Warning | The `name` in the frontmatter differs from the folder name (check command only) |
+| Info | The next step of a step is not decided |
+| Info | There are two or more next steps, but a condition is missing |
 
-エラーは図を正しく描けない、またはSkillとして成立しないもの、警告は見直しを勧めるもの、注意は書きかけの箇所を知らせるものとする。エラーがある場合も、プレビューは描ける範囲で表示を続ける。
+Errors mean that the diagram cannot be drawn correctly or that the file does not work as a skill. Warnings suggest something to review. Info points out unfinished parts. Even with errors, the preview keeps showing whatever can be drawn.
 
-## v0.1で扱わないこと
+## Not covered in v0.1
 
-- 並列に実行するステップ
-- 各ステップの担い手（AI・人・スクリプト）と、取り消せない操作の表記
-- 予約見出しの日本語表記（「概要」や「注意事項」はステップとして扱われる）
-- 複数のSkillをまたぐ流れ
-- Skills以外（Agents、Rules、Harnessなど）の記法
+- Steps that run in parallel
+- Who performs each step (AI, a person, or a script), and marks for operations that cannot be undone
+- Reserved headings in Japanese (they are treated as steps)
+- Flows that span several skills
+- Notations for things other than skills, such as agents, rules, and harnesses

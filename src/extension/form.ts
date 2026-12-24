@@ -26,7 +26,7 @@ import { bodyAttributes, displayLanguage, html, translate } from './l10n';
 import { openReference } from './open';
 import { relativePath } from './path';
 
-export const FORM_VIEW_ID = 'markdownSkillFramework.form';
+export const FORM_VIEW_ID = 'skillWorkflowEditor.form';
 const REFRESH_DELAY_MS = 30;
 
 export type Selection = { kind: 'basic' } | { kind: 'section'; name: ReservedName } | { kind: 'step'; id: string };
@@ -159,11 +159,11 @@ export class SkillFormView implements vscode.WebviewViewProvider, vscode.Disposa
       case 'openFile':
         return openReference((await this.document()).uri, message.path);
       case 'openPreview':
-        await vscode.commands.executeCommand('markdownSkillFramework.showPreview', this.uri);
+        await vscode.commands.executeCommand('skillWorkflowEditor.showPreview', this.uri);
         return;
       case 'createSkill':
         // 名前や場所を尋ねる間、ほかの操作を待たせない。
-        void vscode.commands.executeCommand('markdownSkillFramework.createSkill');
+        void vscode.commands.executeCommand('skillWorkflowEditor.createSkill');
     }
   }
 

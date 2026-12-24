@@ -18,11 +18,12 @@ const plain = (blocks: Block[]) =>
 const edges = (body: string) => skill(body).edges.map(({ from, to, label }) => [from, to, label]);
 const codes = (source: string) => checkSkill(parseSkill(source)).map((problem) => problem.code);
 
-const spec = readFileSync(new URL('../SPEC.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const example = /````markdown\n([\s\S]*?)\n````/.exec(spec)![1]!;
+const exampleIn = (file: string) =>
+  /````markdown\n([\s\S]*?)\n````/.exec(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n'))![1]!;
+const example = exampleIn('SPEC.ja.md');
 const fixture = readFileSync(new URL('./fixtures/expense-approval/SKILL.md', import.meta.url), 'utf8');
 
-describe('SPEC.mdの例', () => {
+describe('仕様書の例', () => {
   it('仕様に書いた通りの流れになり、問題も報告されない', () => {
     const doc = parseSkill(example);
     expect(doc.title).toBe('経費申請の処理');
@@ -40,6 +41,16 @@ describe('SPEC.mdの例', () => {
     expect(doc.reserved.map((section) => section.name)).toEqual(['overview', 'notes', 'examples', 'references']);
     expect(doc.steps[1]!.references.map((reference) => reference.path)).toEqual(['references/policy.md']);
     expect(checkSkill(doc)).toEqual([]);
+  });
+
+  it('英語版の例も、同じ形の流れになる', () => {
+    const shape = (source: string) => {
+      const doc = parseSkill(source);
+      const order = (id: string) => doc.steps.findIndex((step) => step.id === id);
+      expect(checkSkill(doc)).toEqual([]);
+      return doc.edges.map(({ from, to, label }) => [order(from), order(to), Boolean(label)]);
+    };
+    expect(shape(exampleIn('SPEC.md'))).toEqual(shape(example));
   });
 
   it('動作確認用のファイルと一致する', () => {
