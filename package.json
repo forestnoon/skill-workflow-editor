@@ -69,6 +69,11 @@
         "icon": "$(type-hierarchy-sub)"
       },
       {
+        "command": "skillWorkflowEditor.convertSkill",
+        "title": "%convertSkill%",
+        "category": "Skill"
+      },
+      {
         "command": "skillWorkflowEditor.export",
         "title": "%export%",
         "category": "Skill",
@@ -151,6 +156,10 @@
         {
           "command": "skillWorkflowEditor.showPreview",
           "when": "editorLangId == markdown || editorLangId == skill"
+        },
+        {
+          "command": "skillWorkflowEditor.convertSkill",
+          "when": "editorLangId == markdown || editorLangId == skill || activeWebviewPanelId == 'skillWorkflowEditor.preview'"
         },
         {
           "command": "skillWorkflowEditor.export",

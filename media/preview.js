@@ -206,6 +206,14 @@
     if ((event.key === 'Enter' || event.key === ' ') && activate(event.target)) event.preventDefault();
   });
 
+  function fixButton(label, type) {
+    const button = document.createElement('button');
+    button.className = 'fix';
+    button.textContent = label;
+    button.addEventListener('click', () => vscode.postMessage({ type }));
+    return button;
+  }
+
   function showProblems(items) {
     if (!items.length) {
       const message = document.createElement('p');
@@ -222,11 +230,11 @@
       const entry = document.createElement('li');
       entry.append(button);
       if (item.code === 'no-connectors') {
-        const connect = document.createElement('button');
-        connect.className = 'fix';
-        connect.textContent = t('Connect from top to bottom');
-        connect.addEventListener('click', () => vscode.postMessage({ type: 'connectInOrder' }));
-        entry.append(connect);
+        entry.append(
+          fixButton(t('Connect from top to bottom'), 'connectInOrder'),
+          // 分岐ややり直しのあるSkillは、順につなぐだけでは正しい流れにならない。
+          fixButton(t('Convert with AI'), 'convert'),
+        );
       }
       list.append(entry);
     }

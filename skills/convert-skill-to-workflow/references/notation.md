@@ -1,88 +1,88 @@
-# 記法の早見表
+# Notation quick reference
 
-使うのは通常のMarkdownだけで、独自の構文はない。
+It is all ordinary Markdown. There is no custom syntax.
 
-## 全体の形
+## Overall structure
 
 ````markdown
 ---
 name: expense-approval
-description: 経費申請書を確認し、承認を得てから登録する。経費申請の処理を依頼されたときに使う。
+description: Check expense claims, and record them once they are approved. Use when asked to process an expense claim.
 ---
 
-# 経費申請の処理
+# Process an expense claim
 
 ## Overview
 
-- 申請書のPDFが手元にあること
+- You have the expense claim as a PDF
 
-## 内容を確認する
+## Check the claim
 
-申請書を次の基準で確かめる。
+Check the claim against these criteria.
 
-- 金額と領収書が一致している
-- 用途が書かれている
+- The amount matches the receipt
+- The purpose is written
 
-次の進み先：
+Next:
 
-- 不備がある → [差し戻す](#差し戻す)
-- 不備がない → [登録する](#登録する)
+- Something is wrong → [Return the claim](#return-the-claim)
+- Nothing is wrong → [Record the claim](#record-the-claim)
 
-## 登録する
+## Record the claim
 
-台帳に記録する。
+Record the claim in the ledger.
 
-参照：[references/ledger.md](references/ledger.md)
+Read: [references/ledger.md](references/ledger.md)
 
-次の進み先：
+Next:
 
-- [終了](#end)
+- [End](#end)
 
-## 差し戻す
+## Return the claim
 
-理由を添えて申請者に返す。
+Return the claim to the claimant with the reason.
 
-次の進み先：
+Next:
 
-- 再提出された → [内容を確認する](#内容を確認する)
-- 取り下げられた → [終了](#end)
+- Resubmitted → [Check the claim](#check-the-claim)
+- Withdrawn → [End](#end)
 
 ## Notes
 
-- 金額を推測で補わない。
+- Never guess an amount.
 ````
 
-## 見出し
+## Headings
 
-| 見出し | 役割 |
+| Heading | Role |
 |---|---|
-| `# タイトル` | 図のタイトル。1つだけ書く |
-| `## Overview` | 始める前に揃っている必要があるもの |
-| `## Notes` | Skill全体に関わる注意 |
-| `## Examples` | 入力と、期待する結果の例 |
-| `## References` | 複数のステップで使う資料の一覧 |
-| それ以外の`##` | ステップ。最初に書いたものから始まる |
-| `###`以下 | ステップの中の詳細。まとめた作業の区切りに使う。`###`の名前は、カードの中に並ぶ |
+| `# Title` | The title of the diagram. Write only one |
+| `## Overview` | What must be in place before starting |
+| `## Notes` | Notes about the whole skill |
+| `## Examples` | Sample inputs and expected results |
+| `## References` | Files used by more than one step |
+| Any other `##` | A step. The flow starts from the first one |
+| `###` and below | Details inside a step. Use them to divide combined tasks. The names of `###` headings are listed on the card |
 
-- 上の4つの役割名は英語で書く。書くことがなければ置かない。
-- ステップの名前は「内容を確認する」のように、何をするかが分かるものにする。重複と`End`は避ける。
-- ステップの本文は、何をするかが分かる1文で始める。閉じたカードには、最初の段落と`###`の名前が出る。
-- 特定のステップだけの注意や例は、そのステップに書く。
+- Write the four role names above in English. Leave out the ones you have nothing to write for.
+- Give each step a name that says what to do, such as "Check the claim". Avoid duplicates and `End`.
+- Start the body of a step with one sentence that says what to do. A closed card shows the first paragraph and the names of the `###` headings.
+- Write notes and examples about a single step in that step.
 
-## 進み先
+## Next steps
 
-- ステップの最後に`次の進み先：`という行を置き、その下に箇条書きで`- 条件 → [行き先の名前](#アンカー)`と書く。行き先が1つでも、この行は省かない。
-- 英語の文書では、`次の進み先：`の代わりに`Next:`と書く。矢印は同じものを使う。
-- 行き先が1つなら、条件は省略できる。2つ以上なら、すべてに書く。
-- 終わりは`[終了](#end)`と書く。英語の文書では`[End](#end)`と書く。
-- 書いた順番だけでは、つながらない。必ずリンクを書く。
-- 進み先ではないのにステップへリンクすると、図に線が出る。つなぎたくないときは、リンクにせず名前だけを書く。
+- At the end of a step, write a line that says `Next:`, and below it a bulleted list of `- condition → [Name of the target](#anchor)`. Do not leave this line out, even if there is only one target.
+- Write `Next:`, `Read:`, `Run:`, and `[End](#end)` in English, whatever language the skill is written in.
+- With one target, you can omit the condition. With two or more, write a condition for every one.
+- Write the end as `[End](#end)`.
+- Writing steps in order does not connect them. Always write a link.
+- A link to a step draws a line in the diagram even if it is not a next step. If you do not want a line, write only the name without a link.
 
-アンカーは、GitHubが見出しから作るものに合わせる。英字は小文字、空白は`-`にし、記号は除く。例：`Check the input (PDF)`は`#check-the-input-pdf`になる。
+Match the anchors that GitHub generates from headings: letters in lowercase, spaces as `-`, and symbols removed. For example, `Check the input (PDF)` becomes `#check-the-input-pdf`.
 
-## 資料
+## Files
 
-- `[references/policy.md](references/policy.md)`のように、SKILL.mdのあるフォルダーからの相対パスで書く。
-- 中身を読ませる資料には`参照：`、実行させるスクリプトには`実行：`を前に付ける。英語の文書では`Read:`と`Run:`と書く。
-- 場合によって読む資料が違うときは、`参照：`という行の下に`- 条件 → [資料](パス)`の形で並べる。資料は`次の進み先：`の下には書かない。
-- 資料の一覧だけのステップは作らず、使うステップからリンクする。
+- Write paths relative to the folder that contains SKILL.md, as in `[references/policy.md](references/policy.md)`.
+- Put `Read:` before files to be read, and `Run:` before scripts to be run.
+- When the file to read depends on the situation, list the files below a `Read:` line as `- condition → [file](path)`. Do not list files under `Next:`.
+- Do not make a step that only lists files. Link to each file from the step that uses it.

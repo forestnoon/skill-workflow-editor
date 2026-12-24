@@ -12,6 +12,7 @@ type WebviewMessage =
   | { type: 'reveal'; line: number }
   | { type: 'selectStep'; id: string }
   | { type: 'connectInOrder' }
+  | { type: 'convert' }
   | { type: 'export' }
   | { type: 'open'; ids: string[]; open: boolean }
   | { type: 'openFile'; path: string; line?: number }
@@ -28,6 +29,7 @@ export interface PreviewHandlers {
   onActive(): void;
   onSelectStep(id: string): void;
   onConnectInOrder(): void;
+  onConvert(): void;
   onExport(): void;
 }
 
@@ -76,6 +78,8 @@ export class SkillPreview {
           this.handlers.onSelectStep(message.id);
         } else if (message.type === 'connectInOrder') {
           this.handlers.onConnectInOrder();
+        } else if (message.type === 'convert') {
+          this.handlers.onConvert();
         } else if (message.type === 'export') {
           this.handlers.onExport();
         } else if (message.type === 'open') {

@@ -42,12 +42,14 @@ header {
 
 #problems li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 6px 12px;
 }
 
 #problems button {
-  flex: 1;
+  /* 幅が足りないときは、文がつぶれる前にボタンを次の行へ送る。 */
+  flex: 1 1 220px;
   padding: 3px 0;
   border: 0;
   background: none;

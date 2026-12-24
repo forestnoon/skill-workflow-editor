@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { convertSkill } from './convert';
 import { createSkill } from './create';
 import { exportDiagram } from './export';
 import { FORM_VIEW_ID, SkillFormView } from './form';
@@ -26,6 +27,7 @@ export function activate(context: vscode.ExtensionContext): void {
       onActive: () => form.setTarget(document.uri),
       onSelectStep: (id) => void form.selectStep(document.uri, id),
       onConnectInOrder: () => form.connectInOrder(document.uri),
+      onConvert: () => void convertSkill(preview.document, context),
       onExport: () => void exportDocument(preview.document),
     });
     previews.set(key, preview);
@@ -99,6 +101,10 @@ export function activate(context: vscode.ExtensionContext): void {
       await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.One, preview: false });
       openPreview(document);
       await form.show();
+    }),
+    vscode.commands.registerCommand('skillWorkflowEditor.convertSkill', async () => {
+      const document = await currentDocument();
+      if (document) await convertSkill(document, context);
     }),
     vscode.commands.registerCommand('skillWorkflowEditor.export', async () => {
       const document = await currentDocument();
